@@ -94,7 +94,8 @@ def train(options) -> None:
         trainer.start_from(source.load_policy(version, settings.device))
         run.update_info(started_from=f"{source.name}:{version}")
 
-    print(f"\nChallenge {challenge.number}, {challenge.name}. {challenge.goal}")
+    print(f"\nChallenge {challenge.number}: {challenge.name}")
+    print(_wrapped(challenge.goal) + "\n")
     if settings.updates and not file.can_learn:
         print(f"{file.path.name} has no learn() method, so it flies once without training.")
     training = settings.updates and file.can_learn

@@ -93,14 +93,18 @@ def test_a_slow_graphics_card_gets_a_break_after_every_picture(page):
             // Pretend that every picture takes 100 ms.
             const drawing = () => performance.now() < sent.at(-1) + 100;
             gl.getSyncParameter = () => (drawing() ? gl.UNSIGNALED : gl.SIGNALED);
-            await new Promise((done) => { setTimeout(done, 1500); });
+            // A computer without a graphics card may need a second for each of these pictures.
+            const latest = performance.now() + 20000;
+            while (sent.length < 4 && performance.now() < latest) {
+                await new Promise((done) => { setTimeout(done, 50); });
+            }
             delete gl.fenceSync;
             delete gl.getSyncParameter;
             return sent;
         }"""
     )
     gaps = [later - earlier for earlier, later in zip(pictures, pictures[1:], strict=False)]
-    assert len(gaps) >= 2 and min(gaps) > 150
+    assert len(gaps) >= 3 and min(gaps) > 150
 
 
 def test_tables_and_sources_are_one_click_away(page):
