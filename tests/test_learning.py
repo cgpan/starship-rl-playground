@@ -16,5 +16,6 @@ def test_ppo_lands_at_least_nine_in_ten_unseen_starts(tmp_path, capsys):
     # Four versions instead of 24, because scoring them takes time and this test only needs one.
     assert main(["train", agent, "--no-view", "--device", "cpu", "--versions", "4", *runs]) == 0
     assert main(["score", "ppo-1", "--flights", "1000", *runs]) == 0
-    landed = re.search(r"Landed +(\d+)", capsys.readouterr().out.split("new starts")[-1])
-    assert int(landed[1]) >= 900
+    printed = capsys.readouterr().out
+    landed = re.search(r"Landed +[\d,]+ +([\d.]+)%", printed.split("new starts")[-1])
+    assert float(landed[1]) >= 90, printed
