@@ -106,6 +106,9 @@ cloud computer's CPU:
 | 3 | 8.2 million, about 2 minutes | 99.4%, 100% and 100% | 99.8% |
 | 4, starting from 3 | 16.4 million, about 5 minutes | 97.8%, 98.6% and 99.6% | 100% |
 
+Results vary from one training to the next. On GitHub's computers, the same starter also landed
+97.8% in Challenge 1 and 93.0% in Challenge 4.
+
 The head start matters. Twice, the starter trained on Challenge 4 from nothing, for just as long. One
 of those agents landed 22% of its flights, and the other none.
 
