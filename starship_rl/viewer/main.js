@@ -14,6 +14,8 @@ const RIGHT_COLOR = 'var(--right)';
 const PAUSE_AT_END = 3; // s to look at the result before the flight starts again
 const TIME_LAPSE_SPEED = 4;
 const SHORTEST_FRAME = 0.013; // s. Drawing for a 240 Hz monitor would only take the card from training
+const QUICK = 34; // ms. A picture that takes longer holds up whatever else needs the graphics card
+const LONGEST_BREAK = 500; // ms
 const MOST_IN_MEMORY = 12; // replays
 
 const page = Object.fromEntries([...document.querySelectorAll('[id]')].map((node) => [node.id, node]));
@@ -103,6 +105,8 @@ function buildFleets() {
 let previous = performance.now();
 let undrawn = 0; // s since the last picture
 let marker = null; // follows the last picture through the graphics card's queue
+let sent = 0; // when that picture went there, in ms
+let breakUntil = 0; // when the card may have the next one, in ms
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -114,24 +118,31 @@ function frame(now) {
     if (state.time > endOfFlights() + PAUSE_AT_END || readyForNext()) nextRound();
   }
   undrawn += dt;
-  if (undrawn < SHORTEST_FRAME || cardIsBusy()) return;
+  if (undrawn < SHORTEST_FRAME || cardIsTaken()) return;
   draw(undrawn);
   undrawn = 0;
   const gl = renderer.getContext();
   marker = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   gl.flush();
+  sent = performance.now();
 }
 
 /**
- * True while the graphics card is still drawing the last picture. Sending more would make a slow or
- * busy card fall further and further behind, until the whole page stops answering.
+ * True while the graphics card draws the last picture, and for about as long again if that is slow.
+ * The rest of the browser uses the same card, and training may too. If the page kept a slow card busy
+ * all the time, clicks would wait for many seconds.
  */
-function cardIsBusy() {
-  const gl = renderer.getContext();
-  if (marker && gl.getSyncParameter(marker, gl.SYNC_STATUS) === gl.UNSIGNALED) return true;
-  gl.deleteSync(marker);
-  marker = null;
-  return false;
+function cardIsTaken() {
+  const now = performance.now();
+  if (marker) {
+    const gl = renderer.getContext();
+    if (gl.getSyncParameter(marker, gl.SYNC_STATUS) === gl.UNSIGNALED) return true;
+    gl.deleteSync(marker);
+    marker = null;
+    // The limit is for when the page was hidden in the meantime.
+    breakUntil = now + Math.min(now - sent, LONGEST_BREAK) - QUICK;
+  }
+  return now < breakUntil;
 }
 
 /** When following along, don't wait for the last few stragglers. */

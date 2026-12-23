@@ -8,6 +8,33 @@ from starship_rl.cli import main
 from starship_rl.server import ViewerServer
 
 CASE = sys.argv[1]
+if CASE == "old":
+    Path("starship_rl/viewer/main.js").write_bytes(Path("old_main.js").read_bytes())
+
+
+def explain(trace, stuck_from):
+    """Print what each busy thread of Chrome did while the step was stuck."""
+    import collections, json
+    data = json.loads(trace)
+    events = data["traceEvents"] if isinstance(data, dict) else data
+    names, procs, busy = {}, {}, collections.defaultdict(list)
+    for e in events:
+        if e["ph"] == "M" and e["name"] == "thread_name": names[(e["pid"], e["tid"])] = e["args"]["name"]
+        if e["ph"] == "M" and e["name"] == "process_name": procs[e["pid"]] = e["args"]["name"]
+        if e["ph"] == "X" and e.get("dur", 0) > 0: busy[(e["pid"], e["tid"])].append(e)
+    end = max(e["ts"] for e in events if e.get("ts"))
+    print(f"   trace: {len(events)} events, looking at its last {stuck_from:.1f} s", flush=True)
+    for key, spans in busy.items():
+        spans = [e for e in spans if e["ts"] > end - stuck_from * 1e6]
+        tasks = [e for e in spans if e["name"].endswith("RunTask")]
+        total = sum(e["dur"] for e in tasks) / 1e6
+        if total < 0.03 * stuck_from: continue
+        print(f"   {procs.get(key[0], key[0])} / {names.get(key, key[1])}: busy {100 * total / stuck_from:.0f}%, {len(tasks)} tasks, longest {max(e['dur'] for e in tasks) / 1e3:.0f} ms")
+        by = collections.Counter()
+        for e in spans:
+            what = e["name"] + ":" + str(e.get("args", {}).get("src_func", "")) if e in tasks[:0] or e["name"].endswith("RunTask") else e["name"]
+            by[what] += e["dur"]
+        print("        ", ", ".join(f"{n} {v / 1e3:.0f} ms" for n, v in by.most_common(9)), flush=True)
 SOFT = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
 INIT = """(() => {
   const log = window.__log = { pictures: [], tasks: [], events: [], beats: [], raf: [] };
@@ -70,10 +97,8 @@ with sync_playwright() as p:
     for n in range(40):
         if time.time() - start > 150 or stuck >= 3:
             break
-        if CASE == "traced":
-            chrome.start_tracing(page=page, categories=["toplevel", "input", "benchmark", "latencyInfo", "cc", "viz", "gpu", "ipc",
-                "blink", "devtools.timeline", "sequence_manager", "renderer.scheduler", "disabled-by-default-gpu.service",
-                "disabled-by-default-toplevel.flow", "blink.user_timing"])
+        if CASE == "old":
+            chrome.start_tracing(page=page, categories=["toplevel", "input", "latencyInfo", "viz", "gpu", "ipc", "disabled-by-default-gpu.service"])
         page.evaluate("for (const part of Object.values(window.__log)) part.length = 0")
         times, failed = {}, None
         steps = [
@@ -102,11 +127,11 @@ with sync_playwright() as p:
             print("   the page itself answered after", round(time.time() - t, 2), "s; events", log["events"][-8:], "now", round(now), flush=True)
             print("   last pictures", log["pictures"][-4:], "last frames", log["raf"][-4:], "last beats", log["beats"][-4:], "long tasks", log["tasks"][-6:], flush=True)
         print(n, times, summary(log, now), flush=True)
-        if CASE == "traced":
+        if CASE == "old":
             trace = chrome.stop_tracing()
-            if failed or n == 1:
-                Path(f"{'stuck' if failed else 'fine'}-{n}.trace.json").write_bytes(trace)
-            if failed:
+            longest = max(times.values())
+            if longest > 3:
+                explain(trace, longest)
                 break
         if failed:
             page.reload()

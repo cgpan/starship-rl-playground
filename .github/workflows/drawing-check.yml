@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [traced, plain, rest]
+        case: [old, new, new again]
     name: ${{ matrix.case }}
     runs-on: windows-latest
     timeout-minutes: 8
@@ -20,9 +20,3 @@ jobs:
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -e ".[dev]"
       - run: python -u probe.py ${{ matrix.case }}
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: trace-${{ matrix.case }}
-          path: "*.trace.json"
-          if-no-files-found: ignore
