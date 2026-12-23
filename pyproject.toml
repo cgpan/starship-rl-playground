@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "starship-rl-playground"
+version = "0.1.0"
+description = "Practice reinforcement learning by landing a simulated Starship"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["torch>=2.4", "numpy>=1.26", "PyYAML>=6"]
+
+[project.optional-dependencies]
+gym = ["gymnasium>=1.0"]
+dev = ["gymnasium>=1.0", "playwright>=1.50", "pytest>=8", "ruff>=0.9"]
+
+[project.scripts]
+starship = "starship_rl.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["starship_rl*"]
+
+[tool.setuptools.package-data]
+starship_rl = ["sim/*.yaml", "envs/*.yaml", "viewer/*", "viewer/vendor/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: takes about a minute (skip with -m 'not slow')"]
+faulthandler_timeout = 100  # s, after which a stuck test shows where it is stuck
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

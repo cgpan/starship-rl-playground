@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Starship landing playground</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <main id="stage" aria-label="3D view of the landing site">
+    <canvas id="scene"></canvas>
+
+    <header id="run-box">
+      <label for="run-choice">Run</label>
+      <select id="run-choice"></select>
+      <p id="challenge-line"></p>
+      <p id="altitude-line"></p>
+      <p id="status-line"><span id="status-dot"></span><span id="status-text"></span></p>
+    </header>
+
+    <div id="split" hidden>
+      <span class="side-name left" id="name-left"></span>
+      <span class="side-name right" id="name-right"></span>
+    </div>
+
+    <section id="card" aria-label="Chosen rocket" hidden>
+      <header>
+        <h2 id="card-title"></h2>
+        <button type="button" id="card-close" aria-label="Close">&times;</button>
+      </header>
+      <table>
+        <thead id="card-head"></thead>
+        <tbody id="card-body"></tbody>
+      </table>
+    </section>
+
+    <p id="hint">Click a rocket to follow it. Drag to look around, scroll to zoom.</p>
+    <p id="message" role="status" hidden></p>
+  </main>
+
+  <aside id="panel">
+    <section id="headline"></section>
+    <section id="charts"></section>
+    <section id="endings">
+      <h3>How the flights ended</h3>
+      <div id="endings-rows"></div>
+    </section>
+    <nav>
+      <button type="button" id="open-table">Show as table</button>
+      <button type="button" id="open-about">About the numbers</button>
+    </nav>
+  </aside>
+
+  <footer id="controls">
+    <div class="row" id="learning-row">
+      <span class="row-name">Learning</span>
+      <button type="button" id="previous" title="Previous version (Left arrow)" aria-label="Previous version">&#8249;</button>
+      <div class="sliders">
+        <input type="range" id="version" min="0" value="0" step="1" aria-label="Version of the policy">
+        <input type="range" id="other" min="0" value="0" step="1" aria-label="Version shown on the right" hidden>
+      </div>
+      <button type="button" id="next" title="Next version (Right arrow)" aria-label="Next version">&#8250;</button>
+      <output id="version-text"></output>
+      <button type="button" id="follow-training" aria-pressed="false" title="Always show the newest version">Newest</button>
+      <button type="button" id="play-all" aria-pressed="false" title="Show every version in turn">Play all versions</button>
+      <button type="button" id="compare" aria-pressed="false" title="Two versions side by side, from the same starts">Compare</button>
+    </div>
+    <div class="row" id="flight-row">
+      <span class="row-name">Flight</span>
+      <button type="button" id="play" title="Pause or play (Space)">Pause</button>
+      <div class="sliders">
+        <input type="range" id="time" min="0" max="1000" value="0" step="1" aria-label="Time into the flight">
+      </div>
+      <output id="time-text"></output>
+      <label>Speed
+        <select id="speed">
+          <option value="0.25">&frac14;&times;</option>
+          <option value="0.5">&frac12;&times;</option>
+          <option value="1" selected>1&times;</option>
+          <option value="2">2&times;</option>
+          <option value="4">4&times;</option>
+          <option value="8">8&times;</option>
+        </select>
+      </label>
+      <label>Camera
+        <select id="camera">
+          <option value="overview">Overview</option>
+          <option value="follow">Follow a rocket</option>
+          <option value="ground">From the ground</option>
+        </select>
+      </label>
+      <label>Rockets <input type="range" id="shown" min="1" max="256" value="100"><output id="shown-text"></output></label>
+      <label title="Fly this version again in another wind">Wind
+        <input type="range" id="wind" min="-1" max="20" step="1" value="-1"><output id="wind-text"></output>
+      </label>
+    </div>
+  </footer>
+
+  <dialog id="table-dialog" aria-label="All versions">
+    <header><h2>All versions</h2><button type="button" class="close" aria-label="Close">&times;</button></header>
+    <div class="scroll"><table id="versions-table"></table></div>
+  </dialog>
+  <dialog id="about-dialog" aria-label="About the numbers">
+    <header><h2>About the numbers</h2><button type="button" class="close" aria-label="Close">&times;</button></header>
+    <div class="scroll" id="about"></div>
+  </dialog>
+</body>
+</html>

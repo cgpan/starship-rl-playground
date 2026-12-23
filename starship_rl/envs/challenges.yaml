@@ -1,0 +1,189 @@
+# The training challenges. Everything a challenge asks of the rocket is written here.
+# Rules such as the landing limits are choices made for this playground, not SpaceX's numbers.
+
+1:
+  name: Soft touchdown
+  goal: Start upright 100 to 200 m above the pad, already coming down. Land gently.
+  teaches: Throttle control and reward design
+  simplified: >-
+    One engine is always lit, and it pushes along the centre line. The real engines sit about 1 m
+    off centre, so a real ship on one engine has to lean to hover.
+  engines: 1
+  engines_on_centreline: true
+
+  # What the agent controls. Every control runs from -1 to 1.
+  controls: &one_engine
+    throttle: "-1 is the engine's lowest throttle (40%), 1 is full thrust"
+    steer_x: "swivels the engine to tip the nose towards +x (east) or -x (west)"
+    steer_y: "swivels the engine to tip the nose towards +y (north) or -y (south)"
+
+  # What the agent sees. Each reading is divided by its number here, so most land within -1 to 1.
+  senses: &from_outside
+    x:           [20, "m, bottom of the ship east (+) or west (-) of the pad centre"]
+    y:           [20, "m, north (+) or south (-)"]
+    height:      [100, "m, bottom of the ship above the pad"]
+    speed_x:     [5, "m/s, moving east (+)"]
+    speed_y:     [5, "m/s, moving north (+)"]
+    speed_up:    [20, "m/s, climbing (+) or falling (-)"]
+    lean_x:      [0.2, "sine of the angle the nose leans east (+)"]
+    lean_y:      [0.2, "sine of the angle the nose leans north (+)"]
+    lean_rate_x: [0.2, "1/s, how fast lean_x is changing"]
+    lean_rate_y: [0.2, "1/s, how fast lean_y is changing"]
+    fuel:        [16, "t left"]
+    throttle:    [1, "share of full thrust the engine gives right now"]
+    steer_x:     [1, "where the engine points now, -1 to 1, to tip the nose east or west"]
+    steer_y:     [1, "the same for tipping the nose north or south"]
+
+  start:
+    height: [100, 200]        # m
+    falling_speed: [10, 20]   # m/s
+    sideways_offset: 10       # m, up to
+    sideways_speed: 1         # m/s, up to
+    tilt: 2                   # deg, up to
+    spin: 0.5                 # deg/s, up to
+    fuel: [12, 16]            # t
+
+  # What the default reward calls a good descent. envs/rewards.py explains how.
+  plan:
+    start_height: 200         # m, where a flight may start
+    braking: 1.0              # m/s^2, how hard to brake on the way down
+    top_speed: 100            # m/s, never faster than this
+
+  # How much `starship train` trains if you don't say. Enough for the PPO starter.
+  training: {envs: 256, updates: 150}
+
+  # A touchdown inside all of these counts as a landing.
+  landing_limits:
+    falling_speed: 2.0        # m/s
+    sideways_speed: 1.0       # m/s
+    tilt: 5.0                 # deg
+    spin: 3.0                 # deg/s
+    distance: 10.0            # m from the pad centre
+
+  # Leaving these ends the flight early.
+  flight_limits:
+    tilt: 60                  # deg
+    distance: 100             # m from the pad centre
+    height: 300               # m
+    time: 60                  # s
+
+2:
+  name: Tilted and drifting
+  goal: >-
+    Start tilted by up to 30 degrees and sliding sideways, 300 to 500 m up. Get upright and land.
+  teaches: Steering with an engine that has both power and direction
+  simplified: One engine is always lit, and it pushes along the centre line, as in Challenge 1.
+  engines: 1
+  engines_on_centreline: true
+  controls: *one_engine
+  senses: *from_outside  # the same as in Challenge 1, so an agent can carry on from there
+  start:
+    height: [300, 500]
+    falling_speed: [30, 50]
+    sideways_offset: 60
+    sideways_speed: 10
+    tilt: 30
+    spin: 5
+    fuel: [16, 20]
+  plan: {start_height: 500, braking: 2.0, top_speed: 100}
+  training: {envs: 512, updates: 250}
+  landing_limits: {falling_speed: 2.0, sideways_speed: 1.0, tilt: 5.0, spin: 3.0, distance: 10.0}
+  flight_limits: {tilt: 100, distance: 300, height: 700, time: 60}
+
+3:
+  name: Belly flop
+  goal: >-
+    Fall flat on the belly from about 1,000 m up. Flip upright with the flaps and engines, and land.
+  teaches: Using flaps and engines together, in the manoeuvre a real Starship makes
+  simplified: >-
+    The three engines push along the centre line and swivel together. The real ones sit about 1 m
+    off centre and can each point their own way. The flaps move in pairs, so the ship never rolls.
+    That an engine can only be lit once per flight is a rule of this playground.
+  engines: 3
+  engines_on_centreline: true
+
+  # "Ahead" is where the nose points while the ship lies flat, with its belly down.
+  controls: &flaps_and_engines
+    throttle: "-1 is an engine's lowest throttle (40%), 1 is full thrust"
+    engines: "how many burn: -1 none, -0.33 one, 0.33 two, 1 three. Each can be lit only once"
+    steer_pitch: "swivels the engines to lift the nose (+) or lower it (-)"
+    steer_yaw: "swivels the engines to swing the nose to the left (+) or right (-)"
+    flaps_front: "-1 folds the flaps near the nose, 1 opens them, which lifts the nose"
+    flaps_back: "-1 folds the flaps near the engines, 1 opens them, which lowers the nose"
+  # The numbers suit the last 100 m, where small differences decide. Up high, readings get large.
+  senses: &from_on_board
+    pad_ahead:    [20, "m, the pad is ahead (+) or behind (-)"]
+    pad_left:     [20, "m, the pad is to the left (+) or right (-)"]
+    height:       [100, "m, bottom of the ship above the pad"]
+    speed_ahead:  [5, "m/s"]
+    speed_left:   [5, "m/s"]
+    speed_up:     [20, "m/s, climbing (+) or falling (-)"]
+    nose_ahead:   [0.2, "sine of the angle the nose leans ahead: 1 lying flat, 0 upright"]
+    nose_left:    [0.2, "sine of the angle the nose leans to the left (+)"]
+    nose_up:      [1, "0 lying flat, 1 upright"]
+    pitch_rate:   [0.2, "1/s, nose rising (+)"]
+    yaw_rate:     [0.2, "1/s, nose swinging to the left (+)"]
+    fuel:         [30, "t left"]
+    engines:      [3, "how many burn"]
+    engines_left: [3, "how many can still be lit. One that has gone out stays out"]
+    thrust:       [3, "what they give together, in engines at full thrust"]
+    steer_pitch:  [1, "where the engines point now, -1 to 1, to lift or lower the nose"]
+    steer_yaw:    [1, "the same for swinging the nose left or right"]
+    flaps_front:  [1, "0 folded, 1 open"]
+    flaps_back:   [1, "0 folded, 1 open"]
+  start:
+    height: [900, 1100]
+    falling_speed: [80, 95]   # m/s, about as fast as a ship falls flat through the air down here
+    heading: [-30, 30]        # deg, which way is ahead: 0 is east
+    pad_ahead: [0, 100]       # m
+    sideways_offset: 20
+    sideways_speed: 5
+    tilt: 10                  # deg, nose above or below the horizon, up to
+    spin: 2                   # deg/s, nose rising or sinking, up to
+    fuel: [25, 30]
+    flaps: [0.5, 0.7]         # front and back, where they keep the ship in balance
+  plan:
+    start_height: 1100
+    braking: 4.0
+    top_speed: 100
+    lie_flat_above: 900       # m, up here the air does the braking
+    upright_below: 700        # m, down here the engines do
+  training: {envs: 512, updates: 250}
+  landing_limits: {falling_speed: 2.0, sideways_speed: 1.0, tilt: 5.0, spin: 3.0, distance: 10.0}
+  flight_limits: {tilt: 181, distance: 500, height: 1500, time: 60}
+
+4:
+  name: From high up
+  goal: >-
+    Come in fast and lying flat, 4 to 5 km up. Keep the belly towards the air down to 1,500 m, so
+    that it slows you down, and glide to the pad. The engines work below 1,200 m. Flip and land.
+  teaches: Planning ahead, because what the glide misses the engines cannot make up for
+  simplified: >-
+    Engines and flaps are as simple as in Challenge 3. The drag of the air does not change near the
+    speed of sound, and the ship starts slower than that. That the belly has to face the air and the
+    engines have to wait is a rule of this playground, too.
+  engines: 3
+  engines_on_centreline: true
+  controls: *flaps_and_engines
+  senses: *from_on_board  # the same as in Challenge 3, so an agent can carry on from there
+  start:
+    height: [4000, 5000]
+    falling_speed: [200, 250]
+    heading: [-30, 30]
+    pad_ahead: [0, 600]
+    sideways_offset: 20
+    sideways_speed: 5
+    tilt: 10
+    spin: 2
+    fuel: [22, 27]
+    flaps: [0.4, 0.8]
+  # Rules for the way down. The belly has to face the air, because on the real ship that is the side
+  # with the heat shield, so tipping too far ends the flight. And up there only the air may brake.
+  glide:
+    belly_down_above: 1500    # m
+    tilt: 45                  # deg, how far the ship may tip from lying flat
+    engines_below: 1200       # m, higher up they stay off
+  plan: {start_height: 5000, braking: 4.0, top_speed: 100, lie_flat_above: 900, upright_below: 700}
+  training: {envs: 1024, updates: 250, after: 3}  # it helps to have learned Challenge 3 before
+  landing_limits: {falling_speed: 2.0, sideways_speed: 1.0, tilt: 5.0, spin: 3.0, distance: 10.0}
+  flight_limits: {tilt: 181, distance: 1500, height: 6000, time: 120}

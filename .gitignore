@@ -1,4 +1,4 @@
-# Training runs. They hold recordings, about 20 MB each.
+# Training runs. They hold recordings, 20 to 100 MB each.
 runs/
 
 .venv/
