@@ -16,6 +16,7 @@ import threading
 from dataclasses import asdict, dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from ..envs import OUTCOMES, get_level
@@ -231,6 +232,16 @@ class _Server(ThreadingHTTPServer):
     daemon_threads = True
     # On Windows this option would let two programs share a port. Elsewhere it is harmless.
     allow_reuse_address = sys.platform != "win32"
+
+    def server_bind(self):
+        # HTTPServer also looks up this computer's name here, which can take half a minute on a Mac.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+    def handle_error(self, request, client_address):
+        # Browsers cut connections when a tab is closed. That needs no traceback in the terminal.
+        if not isinstance(sys.exception(), ConnectionError):
+            super().handle_error(request, client_address)
 
 
 def _listen(port: int | None, handler) -> _Server:

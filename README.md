@@ -39,7 +39,9 @@ pip install -e .
 ```
 
 Then run `starship benchmark`. It lists the devices PyTorch can use here, how fast each one trains,
-and how much graphics memory that takes.
+and how much graphics memory that takes. On some Macs, PyTorch
+[gets neural networks wrong](https://github.com/pytorch/pytorch/issues/188438) on the Apple GPU. The
+playground checks for this and trains on the CPU instead.
 
 ## Your first landing
 

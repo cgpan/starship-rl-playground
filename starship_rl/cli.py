@@ -19,11 +19,13 @@ from .training.flights import fly
 from .training.runs import RunFolder, list_runs, new_name
 from .training.trainer import (
     SCORE_SEED,
+    DeviceError,
     Reflyer,
     Settings,
     Trainer,
     Trial,
     available_devices,
+    check_device,
     device_name,
     make_env,
     try_device,
@@ -41,7 +43,7 @@ def main(arguments: list[str] | None = None) -> int:
     options = _parser().parse_args(arguments)
     try:
         return options.run(options) or 0
-    except AgentError as problem:
+    except (AgentError, DeviceError) as problem:
         print(f"\n{problem}", file=sys.stderr)
         return 1
     except (FileNotFoundError, ValueError) as problem:
@@ -161,6 +163,7 @@ def _choose_device_and_size(options, settings: Settings, file: AgentFile, vehicl
         return
     if len(devices) == 1:
         settings.device = devices[0]
+        check_device(settings.device)
         return
     print(f"Trying your agent with {settings.envs:,} rockets on each device ...")
     trials = []
@@ -168,7 +171,7 @@ def _choose_device_and_size(options, settings: Settings, file: AgentFile, vehicl
         settings.device = device
         try:
             trials.append(try_device(file, settings, vehicle))
-        except (RuntimeError, TypeError) as problem:
+        except (DeviceError, RuntimeError, TypeError) as problem:
             if device == "cpu":  # so it is not about the device
                 raise
             # For example out of memory, or an operation that Apple GPUs do not have.
@@ -333,7 +336,11 @@ def benchmark(options) -> None:
     print(f"{'device':<34}{'rockets':>8}{'decisions/s':>14}{'x real time':>13}{'GPU memory':>12}")
     for device in available_devices():
         for envs in options.envs:
-            trial = try_device(file, Settings(envs=envs, device=device), vehicle)
+            try:
+                trial = try_device(file, Settings(envs=envs, device=device), vehicle)
+            except (DeviceError, torch.OutOfMemoryError) as problem:
+                print(f"{device_name(device):<34}{envs:>8,}  {str(problem).splitlines()[0]}")
+                break
             memory = f"{trial.memory / 1e9:.2f} GB" if trial.memory else "-"
             print(
                 f"{device_name(device):<34}{envs:>8,}{_short(trial.decisions_per_second):>14}"

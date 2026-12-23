@@ -280,6 +280,31 @@ def available_devices() -> list[str]:
     return devices
 
 
+class DeviceError(Exception):
+    """A graphics card that cannot be trusted with a neural network."""
+
+
+def check_device(device: str) -> None:
+    """Make sure that one neural network layer gives the same numbers as on the CPU.
+
+    PyTorch 2.16 leaves out the bias on some Macs with macOS 26, and agents would then learn
+    nonsense without any error. See https://github.com/pytorch/pytorch/issues/188438
+    """
+    if not torch.allclose(_layer_on(device), _layer_on("cpu"), atol=1e-3):
+        raise DeviceError(
+            f"PyTorch {torch.__version__} gets neural networks wrong on this "
+            f"{device_name(device)}. Another version of PyTorch may work. The CPU does."
+        )
+
+
+def _layer_on(device: str) -> Tensor:
+    generator = torch.Generator().manual_seed(0)
+    sizes = {"input": (8, 14), "weight": (64, 14), "bias": (64,)}
+    numbers = {name: torch.randn(size, generator=generator) for name, size in sizes.items()}
+    layer = torch.nn.functional.linear(**{name: n.to(device) for name, n in numbers.items()})
+    return layer.cpu()
+
+
 def device_name(device: str) -> str:
     if device.startswith("cuda"):
         return torch.cuda.get_device_name(device)
@@ -289,6 +314,7 @@ def device_name(device: str) -> str:
 def try_device(file: AgentFile, settings: Settings, vehicle: Vehicle) -> Trial:
     """Time one update with a throwaway agent, after one more to warm up."""
     device = settings.device
+    check_device(device)
     if device.startswith("cuda"):
         torch.cuda.empty_cache()
         torch.cuda.reset_peak_memory_stats()

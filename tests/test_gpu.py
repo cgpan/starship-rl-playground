@@ -7,7 +7,7 @@ from starship_rl import LandingEnv
 from starship_rl.training.agent_file import Task, load_agent_file, policy
 from starship_rl.training.flights import fly
 from starship_rl.training.runs import RunFolder
-from starship_rl.training.trainer import Reflyer, available_devices
+from starship_rl.training.trainer import DeviceError, Reflyer, available_devices, check_device
 
 from .conftest import STARTERS, train
 
@@ -30,6 +30,10 @@ def test_flights_are_the_same_as_on_the_cpu(gpu):
 
 @pytest.mark.parametrize("gpu", GPUS)
 def test_training_on_the_gpu_can_be_flown_again_on_the_cpu(gpu, tmp_path):
+    try:
+        check_device(gpu)
+    except DeviceError as problem:  # GitHub's Macs, for example. test_cli.py covers this case
+        pytest.skip(str(problem))
     train(tmp_path, STARTERS / "ppo.py", "--device", gpu, "--name", "gpu-1", "--wind", "5")
     run = RunFolder(tmp_path / "gpu-1")
     assert run.info()["device"] == gpu

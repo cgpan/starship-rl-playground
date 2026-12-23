@@ -8,6 +8,7 @@ import torch
 
 from starship_rl import cli
 from starship_rl.cli import main
+from starship_rl.training import trainer
 from starship_rl.training.runs import RunFolder
 from starship_rl.training.trainer import Trial
 
@@ -133,6 +134,19 @@ def test_a_graphics_card_that_cannot_run_the_agent_is_left_out(monkeypatch, caps
     cli._choose_device_and_size(options, settings, None, None)
     assert settings.device == "cpu"
     assert "Apple GPU: left out, because this operation is missing\n" in capsys.readouterr().out
+
+
+def test_a_graphics_card_that_gets_sums_wrong_is_not_used(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(trainer, "_layer_on", lambda device: torch.ones(1) * (device == "mps"))
+    monkeypatch.setattr(cli, "available_devices", lambda: ["cpu", "mps"])
+    ppo = str(STARTERS / "ppo.py")
+    assert main(["train", ppo, "--device", "mps", "--runs", str(tmp_path / "runs")]) == 1
+    assert "gets neural networks wrong on this Apple GPU" in capsys.readouterr().err
+    train(tmp_path / "runs", ppo, "--device", "auto")
+    printed = capsys.readouterr().out
+    assert "Apple GPU: left out, because PyTorch" in printed and "rockets on the CPU" in printed
+    assert main(["benchmark", "--envs", "4", "8"]) == 0
+    assert capsys.readouterr().out.count("gets neural networks wrong") == 1
 
 
 def test_benchmark_prints_a_row_per_size(monkeypatch, capsys):
