@@ -1,0 +1,17 @@
+name: Apple GPU check
+on:
+  push:
+    branches: [apple-gpu-check]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: pip install torch
+      - run: pip install -e .
+      - run: python -u probe_mps.py
