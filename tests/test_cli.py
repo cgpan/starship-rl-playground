@@ -1,0 +1,127 @@
+"""The ``starship`` command, used the way a person would."""
+
+import re
+import shutil
+
+import pytest
+import torch
+
+from starship_rl import cli
+from starship_rl.cli import main
+from starship_rl.training.runs import RunFolder
+from starship_rl.training.trainer import Trial
+
+from .conftest import STARTERS, train
+
+
+def test_new_writes_a_starter_and_never_overwrites(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["new", "my_agent"]) == 0
+    assert (tmp_path / "my_agent.py").read_bytes() == (STARTERS / "ppo.py").read_bytes()
+    assert "starship train my_agent.py" in capsys.readouterr().out
+    assert main(["new", "my_agent.py", "--from", "random"]) == 1
+    assert "already exists" in capsys.readouterr().err
+    assert (tmp_path / "my_agent.py").read_bytes() == (STARTERS / "ppo.py").read_bytes()
+
+
+def test_levels_lists_what_the_agent_sees_and_controls(capsys):
+    assert main(["levels"]) == 0
+    text = capsys.readouterr().out
+    for word in ("Level 1", "throttle", "lean_rate_x", "2 m/s down"):
+        assert word in text
+
+
+def test_the_hand_written_pilot_lands(tmp_path, capsys):
+    pilot = str(STARTERS / "pilot.py")
+    assert main(["fly", pilot, "--no-view", "--runs", str(tmp_path), "--show", "64"]) == 0
+    assert re.search(r"^ +0 +0 +100%", capsys.readouterr().out, re.MULTILINE)
+    assert main(["score", pilot, "--flights", "200"]) == 0
+    assert "100.0%" in capsys.readouterr().out
+
+
+def test_score_reports_every_flight(small_runs, capsys):
+    assert main(["score", "small-1:1", "--runs", str(small_runs), "--flights", "50"]) == 0
+    text = capsys.readouterr().out
+    assert "small-1, version 1: 50 new starts" in text
+    assert sum(int(n) for n in re.findall(r"^  [A-Z][\w ]+? +(\d+) +[\d.]+%", text, re.M)) == 50
+
+
+def test_training_can_start_from_a_saved_version(small_runs, tmp_path):
+    runs = tmp_path / "runs"  # a copy, so that other tests don't see the second run
+    shutil.copytree(small_runs, runs)
+    train(runs, STARTERS / "ppo.py", "--start-from", "small-1:3", "--name", "small-2")
+    old, new = RunFolder(runs / "small-1"), RunFolder(runs / "small-2")
+    assert new.info()["started_from"] == "small-1:3"
+    assert new.versions()[0]["score"] == old.versions()[3]["score"]
+    assert new.versions()[3]["score"] != old.versions()[3]["score"]  # and it learned on from there
+
+
+@pytest.mark.parametrize(
+    "command, message",
+    [
+        ("train missing.py", "starship new missing.py"),
+        ("train {ppo} --level 7", "no level 7"),
+        ("train {ppo} --device tpu", "no usable tpu"),
+        ("train {ppo} --vram-budget 4", "needs a GPU"),
+        ("train {ppo} --start-from nobody", "no run called nobody"),
+        ("train {ppo} --name small-1 --runs {runs}", "already a run called small-1"),
+        ("score small-1:9 --runs {runs}", "versions 0 to 3"),
+        ("watch", "no runs in"),
+    ],
+)
+def test_mistakes_get_one_clear_line(command, message, small_runs, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "available_devices", lambda: ["cpu"])
+    places = {"ppo": STARTERS / "ppo.py", "runs": small_runs}
+    words = [word.format(**places) for word in command.split()]
+    assert main([*words, *(["--no-view"] if words[0] == "train" else [])]) == 1
+    error = capsys.readouterr().err
+    assert message in error and "Traceback" not in error
+
+
+def test_mistakes_in_your_own_code_keep_their_traceback(tmp_path):
+    file = tmp_path / "broken.py"
+    file.write_text("class MyAgent:\n    def act(self, obs):\n        return int('five')\n")
+    with pytest.raises(ValueError, match="five"):
+        main(["fly", str(file), "--no-view", "--runs", str(tmp_path)])
+
+
+def test_the_memory_budget_picks_the_number_of_rockets(monkeypatch, capsys):
+    """With a pretend GPU that needs 1 GB plus 1 MB per rocket."""
+
+    def pretend(file, settings, vehicle):
+        if settings.envs > 6000:
+            raise torch.OutOfMemoryError
+        return Trial(settings.device, settings.envs, 1e5, int(1e9 + 1e6 * settings.envs))
+
+    monkeypatch.setattr(cli, "available_devices", lambda: ["cpu", "cuda"])
+    monkeypatch.setattr(cli, "device_name", lambda device: "Pretend GPU")
+    monkeypatch.setattr(cli, "try_device", pretend)
+    choose = cli._rockets_within
+    assert choose(2.5, cli.Settings(device="cuda"), None, None) == 1024
+    assert choose(100, cli.Settings(device="cuda"), None, None) == 4096
+    with pytest.raises(ValueError, match="Even 64 rockets"):
+        choose(1.0, cli.Settings(device="cuda"), None, None)
+
+
+def test_the_fastest_device_is_chosen(monkeypatch):
+    speeds = {"cpu": 9e4, "cuda": 5e4}
+    monkeypatch.setattr(cli, "available_devices", lambda: ["cpu", "cuda"])
+    monkeypatch.setattr(cli, "device_name", str)
+    monkeypatch.setattr(
+        cli, "try_device", lambda f, s, v: Trial(s.device, s.envs, speeds[s.device], None)
+    )
+    options = cli._parser().parse_args(["train", "x.py"])
+    settings = cli.Settings()
+    cli._choose_device_and_size(options, settings, None, None)
+    assert settings.device == "cpu"
+    speeds["cuda"] = 2e5
+    cli._choose_device_and_size(options, settings, None, None)
+    assert settings.device == "cuda"
+
+
+def test_benchmark_prints_a_row_per_size(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "available_devices", lambda: ["cpu"])
+    assert main(["benchmark", "--envs", "4", "8"]) == 0
+    text = capsys.readouterr().out
+    assert len(re.findall(r"^CPU +\d+ ", text, re.MULTILINE)) == 2 and "sees no GPU" in text
