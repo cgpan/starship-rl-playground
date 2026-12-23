@@ -264,3 +264,8 @@ ruff check . && ruff format .
 
 The 3D page uses [three.js](https://threejs.org), which is included with its licence. Its tests need
 Google Chrome.
+
+## Licence
+
+This project is under the [MIT licence](LICENSE), so you may use, change and share it. The included
+three.js has [its own MIT licence](starship_rl/viewer/vendor/three-LICENSE.txt).

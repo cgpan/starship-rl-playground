@@ -7,6 +7,8 @@ name = "starship-rl-playground"
 version = "0.1.0"
 description = "Practice reinforcement learning by landing a simulated Starship"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "starship_rl/viewer/vendor/three-LICENSE.txt"]
 requires-python = ">=3.11"
 dependencies = ["torch>=2.4", "numpy>=1.26", "PyYAML>=6"]
 
