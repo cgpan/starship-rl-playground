@@ -1,0 +1,200 @@
+# Every number the simulator uses for the Starship upper stage ("Ship"), Version 3.
+#
+# Each entry says where its value comes from:
+#   published   SpaceX states this number on its own website.
+#   estimate    Someone outside SpaceX states it, or it is worked out from such a source.
+#   assumption  Nobody we could cite states it. It is a reasonable guess, so change it freely.
+#
+# This is a learning environment, not a validated engineering model of Starship.
+# To try other numbers, copy this file, edit it, and pass it with --vehicle my_ship.yaml.
+
+height:
+  value: 52.0
+  unit: m
+  label: published
+  source: https://www.spacex.com/vehicles/starship
+
+diameter:
+  value: 9.0
+  unit: m
+  label: published
+  source: https://www.spacex.com/vehicles/starship
+
+# ---------------------------------------------------------------- Engines
+engine_thrust:
+  value: 250.0
+  unit: tf
+  label: published
+  source: https://www.spacex.com/updates
+  note: Sea-level Raptor 3, per engine. One tf (tonne-force) is 9.80665 kN.
+
+engine_specific_impulse:
+  value: 327.0
+  unit: s
+  label: estimate
+  source: https://en.wikipedia.org/wiki/SpaceX_Raptor
+  note: Sea level. The page does not tie this figure to Raptor 3.
+
+engine_min_throttle:
+  value: 0.40
+  unit: fraction of full thrust
+  label: estimate
+  source: https://en.wikipedia.org/wiki/SpaceX_Raptor
+  note: The page gives 40 to 100% without naming a source.
+
+engine_gimbal_limit:
+  value: 10.0
+  unit: deg
+  label: estimate
+  source: https://arxiv.org/pdf/2508.06520
+
+engine_gimbal_rate:
+  value: 20.0
+  unit: deg/s
+  label: assumption
+  note: How fast an engine can swivel.
+
+engine_response_time:
+  value: 0.3
+  unit: s
+  label: assumption
+  note: Thrust closes 63% of the gap to a new command in this time.
+
+engine_ring_radius:
+  value: 1.0
+  unit: m
+  label: assumption
+  note: Distance of each of the three sea-level engines from the centre line.
+
+engine_pivot_height:
+  value: 2.9
+  unit: m
+  label: assumption
+  note: Height of the swivel point above the bottom of the ship. Set to the engine
+    height SpaceX publishes, as if the nozzles end level with the bottom of the skirt.
+
+# ---------------------------------------------------------------- Mass
+dry_mass:
+  value: 120.0
+  unit: t
+  label: estimate
+  source: https://arxiv.org/pdf/2508.06520
+  note: The paper does not cite a source for it.
+
+landing_propellant:
+  value: 30.0
+  unit: t
+  label: assumption
+  note: Propellant left when the landing burn starts. The paper above implies 15 t. The
+    burn sequence SpaceX published for Flight 16 works out to about 14 t at 40% throttle
+    and 34 t at full throttle.
+
+oxygen_share_of_propellant:
+  value: 0.785
+  unit: fraction by mass
+  label: estimate
+  source: https://en.wikipedia.org/wiki/SpaceX_Raptor
+  note: From the page's flow rates, 510 kg/s of oxygen and 140 kg/s of methane.
+
+centre_of_mass_from_nose:
+  value: 0.60
+  unit: fraction of height
+  label: estimate
+  source: https://arxiv.org/pdf/2508.06520
+  note: With landing_propellant on board. It moves towards the engines as fuel burns.
+
+pitch_inertia:
+  value: 3.2e+7
+  unit: kg m^2
+  label: estimate
+  source: https://arxiv.org/pdf/2508.06520
+  note: With landing_propellant on board. The paper also uses 1.25e7 in another case.
+
+roll_inertia:
+  value: 2.2e+6
+  unit: kg m^2
+  label: assumption
+  note: Close to a thin steel cylinder with the ship's dry mass and radius.
+
+oxygen_tank_height:
+  value: 47.0
+  unit: m
+  label: assumption
+  note: Height of the oxygen landing tank above the bottom. It sits in the nose
+    (https://everydayastronaut.com/starships-belly-flop-maneuver/).
+
+methane_tank_height:
+  value: 24.0
+  unit: m
+  label: assumption
+  note: Height of the methane landing tank, which sits between the two main tanks (same page).
+
+# ---------------------------------------------------------------- Air
+side_drag_coefficient:
+  value: 0.47
+  unit: "-"
+  label: assumption
+  note: Tuned so a belly-first fall settles at about 90 m/s, the speed reported for the older
+    SN8 flight (https://everydayastronaut.com/starships-belly-flop-maneuver/).
+
+side_area:
+  value: 430.0
+  unit: m^2
+  label: assumption
+  note: Slightly under height x diameter because the nose tapers.
+
+side_pressure_centre_from_nose:
+  value: 0.55
+  unit: fraction of height
+  label: estimate
+  source: https://arxiv.org/pdf/2508.06520
+
+end_drag_coefficient:
+  value: 0.9
+  unit: "-"
+  label: assumption
+  note: Falling tail first or nose first, measured on the circular cross-section.
+
+forward_flap_area:
+  value: 18.0
+  unit: m^2
+  label: assumption
+  note: Each of the two flaps near the nose.
+
+aft_flap_area:
+  value: 45.0
+  unit: m^2
+  label: assumption
+  note: Each of the two flaps near the engines.
+
+flap_drag_coefficient:
+  value: 1.2
+  unit: "-"
+  label: assumption
+
+forward_flap_height:
+  value: 45.0
+  unit: m
+  label: assumption
+
+aft_flap_height:
+  value: 7.0
+  unit: m
+  label: assumption
+
+flap_side_offset:
+  value: 6.5
+  unit: m
+  label: assumption
+  note: Distance of each flap's middle from the centre line.
+
+flap_rate:
+  value: 1.0
+  unit: 1/s
+  label: assumption
+  note: A flap can go from folded (0) to fully open (1) in one second.
+
+roll_thruster_torque:
+  value: 250.0
+  unit: kN m
+  label: assumption
