@@ -57,8 +57,9 @@ class MyAgent:
             lean=(now["nose_ahead"], now["nose_left"]),
             lean_rate=(-now["pitch_rate"] * now["nose_up"], now["yaw_rate"] * now["nose_up"]),
         )
-        # As many engines as can share this thrust, each at 40% or more. So 3, then 2, then 1.
-        engines = (thrust / 0.4 - 0.5).clamp(1, 3)
+        # All three engines for the flip, because they turn the ship best together. After that, as
+        # many as can share the thrust it needs, each at 40% or more. So 3, then 2, then 1.
+        engines = torch.where(nose < 1.2, 3.0, (thrust / 0.4 - 0.5).clamp(1, 3))
         # The flaps near the nose lift it and those near the engines lift the tail. These shares
         # balance while the ship lies flat.
         lift = torch.where(burning, -tip_ahead, torch.where(flip_now, 1.0, glide))

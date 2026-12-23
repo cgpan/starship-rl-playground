@@ -31,7 +31,7 @@
     lean_rate_y: [0.2, "1/s, how fast lean_y is changing"]
     fuel:        [16, "t left"]
     throttle:    [1, "share of full thrust the engine gives right now"]
-    steer_x:     [1, "where the engine points right now, -1 to 1, to tip the nose east or west"]
+    steer_x:     [1, "where the engine points now, -1 to 1, to tip the nose east or west"]
     steer_y:     [1, "the same for tipping the nose north or south"]
 
   start:
@@ -96,37 +96,39 @@
   simplified: >-
     The three engines push along the centre line and swivel together. The real ones sit about 1 m
     off centre and can each point their own way. The flaps move in pairs, so the ship never rolls.
+    That an engine can only be lit once per flight is a rule of this playground.
   engines: 3
   engines_on_centreline: true
 
   # "Ahead" is where the nose points while the ship lies flat, with its belly down.
   controls: &flaps_and_engines
     throttle: "-1 is an engine's lowest throttle (40%), 1 is full thrust"
-    engines: "how many burn: -1 is none, -0.33 is one, 0.33 is two, 1 is all three"
+    engines: "how many burn: -1 none, -0.33 one, 0.33 two, 1 three. Each can be lit only once"
     steer_pitch: "swivels the engines to lift the nose (+) or lower it (-)"
     steer_yaw: "swivels the engines to swing the nose to the left (+) or right (-)"
-    flaps_front: "-1 folds the flaps near the nose, 1 opens them. Open, they lift the nose"
-    flaps_back: "-1 folds the flaps near the engines, 1 opens them. Open, they lower the nose"
+    flaps_front: "-1 folds the flaps near the nose, 1 opens them, which lifts the nose"
+    flaps_back: "-1 folds the flaps near the engines, 1 opens them, which lowers the nose"
   # The numbers suit the last 100 m, where small differences decide. Up high, readings get large.
   senses: &from_on_board
-    pad_ahead:   [20, "m, the pad is ahead (+) or behind (-)"]
-    pad_left:    [20, "m, the pad is to the left (+) or right (-)"]
-    height:      [100, "m, bottom of the ship above the pad"]
-    speed_ahead: [5, "m/s"]
-    speed_left:  [5, "m/s"]
-    speed_up:    [20, "m/s, climbing (+) or falling (-)"]
-    nose_ahead:  [0.2, "sine of the angle the nose leans ahead: 1 lying flat, 0 upright"]
-    nose_left:   [0.2, "sine of the angle the nose leans to the left (+)"]
-    nose_up:     [1, "0 lying flat, 1 upright"]
-    pitch_rate:  [0.2, "1/s, nose rising (+)"]
-    yaw_rate:    [0.2, "1/s, nose swinging to the left (+)"]
-    fuel:        [30, "t left"]
-    engines:     [3, "how many burn"]
-    thrust:      [3, "what they give together, in engines at full thrust"]
-    steer_pitch: [1, "where the engines point right now, -1 to 1, to lift or lower the nose"]
-    steer_yaw:   [1, "the same for swinging the nose left or right"]
-    flaps_front: [1, "0 folded, 1 open"]
-    flaps_back:  [1, "0 folded, 1 open"]
+    pad_ahead:    [20, "m, the pad is ahead (+) or behind (-)"]
+    pad_left:     [20, "m, the pad is to the left (+) or right (-)"]
+    height:       [100, "m, bottom of the ship above the pad"]
+    speed_ahead:  [5, "m/s"]
+    speed_left:   [5, "m/s"]
+    speed_up:     [20, "m/s, climbing (+) or falling (-)"]
+    nose_ahead:   [0.2, "sine of the angle the nose leans ahead: 1 lying flat, 0 upright"]
+    nose_left:    [0.2, "sine of the angle the nose leans to the left (+)"]
+    nose_up:      [1, "0 lying flat, 1 upright"]
+    pitch_rate:   [0.2, "1/s, nose rising (+)"]
+    yaw_rate:     [0.2, "1/s, nose swinging to the left (+)"]
+    fuel:         [30, "t left"]
+    engines:      [3, "how many burn"]
+    engines_left: [3, "how many can still be lit. One that has gone out stays out"]
+    thrust:       [3, "what they give together, in engines at full thrust"]
+    steer_pitch:  [1, "where the engines point now, -1 to 1, to lift or lower the nose"]
+    steer_yaw:    [1, "the same for swinging the nose left or right"]
+    flaps_front:  [1, "0 folded, 1 open"]
+    flaps_back:   [1, "0 folded, 1 open"]
   start:
     height: [900, 1100]
     falling_speed: [80, 95]   # m/s, about as fast as a ship falls flat through the air down here

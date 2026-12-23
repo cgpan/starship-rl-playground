@@ -34,6 +34,7 @@ class View:
     fuel: Tensor  # [N] t
     throttle: Tensor  # [N, 3] each engine's thrust, 0 to 1
     lit: Tensor  # [N, 3] True for engines that burn or are starting
+    spent: Tensor  # [N, 3] True for engines that burned and went out. They stay out.
     steering: Tensor  # [N, 2] where the engines point, -1 to 1
     flaps: Tensor  # [N, 4] 0 folded to 1 open
     time: Tensor  # [N] s since the flight started

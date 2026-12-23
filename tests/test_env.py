@@ -246,17 +246,20 @@ def test_on_board_controls_turn_the_ship_the_way_they_say(control, reading):
     assert more > neutral + 0.02 and less < neutral - 0.02
 
 
-def test_engines_are_lit_one_by_one_and_not_by_a_blip():
+def test_engines_are_lit_one_by_one_only_once_and_not_by_a_blip():
     env, readings = flying(3)
     act(env, engines=1)
     act(env, engines=-1)
     assert not env.view.lit.any()
-    seen = []
-    for request in [1] * 20 + [0.33] * 15 + [-0.33] * 15 + [-1] * 15:
+    seen = [(0, 3)]
+    for request in [1] * 20 + [0.33] * 15 + [-0.33] * 15 + [0.33] * 15 + [-1] * 15 + [1] * 15:
         act(env, engines=request, throttle=-1)
-        seen.append(int(readings()["engines"].round()))
-    changes = [n for n, before in zip(seen, [0, *seen], strict=False) if n != before]
-    assert changes == [1, 2, 3, 2, 1, 0]
+        now = readings()
+        burning_and_left = int(now["engines"].round()), int(now["engines_left"].round())
+        if burning_and_left != seen[-1]:
+            seen.append(burning_and_left)
+    # All three were lit at first, so asking for a second one again later does nothing.
+    assert seen == [(0, 3), (1, 2), (2, 1), (3, 0), (2, 0), (1, 0), (0, 0)]
     # Between 40% and full thrust each, and dying out once they are off.
     assert env.view.throttle.max() < 0.4 and env.view.throttle.min() >= 0
 

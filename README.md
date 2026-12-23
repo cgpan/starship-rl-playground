@@ -2,6 +2,7 @@
 
 Practice reinforcement learning by writing the Python code that lands a simulated Starship.
 Hundreds of rockets fly at once, and a 3D page in your browser shows your policy getting better.
+Four [challenges](#challenges) lead from a gentle touchdown to a fall from 5 km, flat on the belly.
 
 ![An early version crashing on the left, and a trained version landing on the right](docs/compare.jpg)
 
@@ -53,12 +54,43 @@ starship score my_agent-1     # flies 1,000 starts it has never seen
 ```
 
 The starter usually lands more than 95% of its flights after 150 updates, which takes about a
-minute. To see what good flying looks like first, watch the hand-written controller:
+minute. To see what good flying looks like first, watch the hand-written controller. It can fly
+every challenge:
 
 ```bash
 starship new pilot.py --from pilot
 starship fly pilot.py
+starship fly pilot.py --challenge 4
 ```
+
+## Challenges
+
+| | Challenge | How it starts | What is new |
+|---|---|---|---|
+| 1 | Soft touchdown | Upright, 100 to 200 m up, coming down at 10 to 20 m/s | Throttle |
+| 2 | Tilted and drifting | Tilted by up to 30° and sliding sideways, 300 to 500 m up | Steering: the engine has power and direction |
+| 3 | Belly flop | Flat on the belly, about 1,000 m up, falling at 80 to 95 m/s | Flaps, three engines, and the flip upright |
+| 4 | From high up | Flat on the belly, 4 to 5 km up, falling at 200 to 250 m/s | The air as a brake, and a glide to the pad |
+
+The same agent file works for all of them, because it asks the playground how many readings and
+controls there are:
+
+```bash
+starship train my_agent.py --challenge 2
+starship train my_agent.py --challenge 3 --name flop
+starship train my_agent.py --challenge 4 --start-from flop
+```
+
+RESULTS
+
+`starship challenges 3` explains every reading and control of Challenge 3.
+
+**The last two follow a real landing.** The ship falls on its belly, so the air slows it down without
+using any fuel. Its four flaps hold it flat. Then the front flaps open, the back ones fold, the nose
+comes up, and the engines light and swing the ship upright. Each engine gives 40 to 100%
+of its thrust, swivels by up to 10°, and can be lit once per flight. The hand-written
+pilot's landing burn takes about 17 s, on three, then two, then one engine. SpaceX gives about 18 s and
+the same order for [Flight 16](https://www.spacex.com/launches/starship-flight-16).
 
 ## Writing your own agent
 
@@ -69,8 +101,8 @@ class MyAgent:
     def __init__(self, env):  # env.obs_dim, env.action_dim, env.device, env.num_envs
         ...
 
-    def act(self, obs):  # obs: [rockets, 14 readings]
-        return actions  # [rockets, 3 controls], each from -1 to 1
+    def act(self, obs):  # obs: [rockets, readings]
+        return actions  # [rockets, controls], each from -1 to 1
 
     def learn(self, rollout):  # called after every 64 decisions
         rollout.observations  # [steps, rockets, readings]
@@ -81,7 +113,8 @@ class MyAgent:
         return {"loss": 0.1}  # optional numbers to keep with the run
 ```
 
-Everything is a PyTorch tensor on `env.device`. `starship challenges` explains each reading and control.
+Everything is a PyTorch tensor on `env.device`. Challenges 1 and 2 have 14 readings and 3 controls,
+Challenges 3 and 4 have 19 and 6. `starship challenges 1` explains each of them.
 
 - For more or fewer steps between calls to `learn`, set `rollout_steps = 128` on the class.
 - `act(self, obs, explore=True)` gets `explore=False` when the policy is being scored, so you can
@@ -116,8 +149,9 @@ def reward(state):
 Each version flies the same 256 test starts, and the page plays the recordings at normal speed while
 training carries on. It is served by your own computer, to your own computer only.
 
-Runs are kept in the `runs` folder, about 20 MB each. `starship watch` opens them again. Only open
-runs you made yourself or trust, because a run contains Python code that the page can run.
+Runs are kept in the `runs` folder. One takes about 20 MB for Challenge 1 and 100 MB for Challenge 4.
+`starship watch` opens them again. Only open runs you made yourself or trust, because a run contains
+Python code that the page can run.
 
 ## Commands
 
@@ -128,22 +162,23 @@ runs you made yourself or trust, because a run contains Python code that the pag
 | `starship watch [RUN]` | Open the page on runs you already have |
 | `starship score RUN` or `FILE` | Test an agent on 1,000 new starts |
 | `starship new FILE` | Write a starter agent: PPO, `--from pilot` or `--from random` |
-| `starship challenges` | Show what the agent sees and controls |
+| `starship challenges [NUMBER]` | List the challenges, or show what the agent sees and controls in one |
 | `starship benchmark` | Measure training speed and graphics memory |
 
 Useful options for `train`, and `--help` lists the rest:
 
 | Option | Meaning |
 |---|---|
-| `--envs 1024` | Rockets that train at once (256 if you don't say) |
+| `--challenge 3` | Which challenge to fly (1 if you don't say) |
+| `--envs 1024` | Rockets that train at once. Each challenge has its own default |
 | `--vram-budget 4` | Use as many rockets as fit in 4 GB of graphics memory |
-| `--updates 300` | Learn for longer (150 if you don't say) |
+| `--updates 300` | Learn for longer or shorter than the challenge's default |
 | `--device cpu` | Choose `cpu`, `cuda` or `mps` yourself. Otherwise the fastest is picked |
 | `--wind 8` | Train in random winds of up to 8 m/s |
 | `--start-from my_agent-1` | Continue from what an earlier run learned |
 
-With fewer rockets, train for longer. 64 rockets need about 300 updates to land as reliably as 256 do
-after 150.
+With fewer rockets, train for longer. In Challenge 1, 64 rockets need about 300 updates to land as
+reliably as 256 do after 150.
 
 Don't be surprised if the CPU is picked. One rocket needs very little calculation, so it takes
 thousands of rockets, or a bigger network, to keep a graphics card busy. This is what
@@ -159,20 +194,15 @@ thousands of rockets, or a bigger network, to keep a graphics card busy. This is
 These are rough numbers. A few minutes later, the same card managed 27,700 with 256 rockets. The
 memory is what the rockets, the network and its training take. PyTorch and the driver need some more.
 
-## Challenges
-
-**Challenge 1, Soft touchdown** is ready. The ship starts upright, 100 to 200 m above the pad and
-already coming down, and has to land gently. It has one engine that is always lit and pushes along
-the centre line. On the real ship the engines sit off centre.
-
-Planned next: 2, a tilted start with sideways drift. 3, the belly flop, flip and landing burn.
-4, a catch by the tower in wind.
-
 ## How real is it?
 
 The simulator moves each ship as one rigid body in 3D. Its mass, centre of mass and inertia change
 as fuel burns. Engines take time to respond and to swivel. Drag depends on how the ship meets the
 air, and wind pushes it around.
+
+Some things are simpler than on the real ship. The engines push along the centre line, although the
+real ones sit about 1 m off it. The flaps move in pairs, so the ship never rolls. Drag does not
+change near the speed of sound. Not simulated yet: the catch by the tower.
 
 Every number is in [starship_v3.yaml](starship_rl/sim/starship_v3.yaml), labelled `published` (SpaceX
 states it), `estimate` (someone outside SpaceX does) or `assumption`. SpaceX publishes the ship's size
@@ -196,7 +226,7 @@ obs, reward, terminated, truncated, info = envs.step(envs.action_space.sample())
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest -m "not slow"    # about a minute; the slow test trains PPO for real
+python -m pytest -m "not slow"    # about two minutes; the slow tests train PPO for real
 ruff check . && ruff format .
 ```
 

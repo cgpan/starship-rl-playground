@@ -141,6 +141,7 @@ class LandingEnv:
         self.gust = torch.zeros_like(self.steady_wind)
         self.time = torch.zeros(self.num_envs, device=self.device)
         self.lit = self.state.thrust > 0  # which engines have been told to burn
+        self.spent = torch.zeros_like(self.lit)  # which engines have gone out again
         self.asked = self.lit.sum(1).float()  # how many the agent asks for, averaged
         self.view = self._look(self.state, self.time)
         return self.observe(self.view)
@@ -162,7 +163,7 @@ class LandingEnv:
         before = self.view
         state = self.dynamics.step(self.state, self._commands(actions), self._wind_now())
         time = self.time + DECISION_TIME
-        after = self._look(state, time, self.lit)
+        after = self._look(state, time, self.lit, self.spent)
         after, state = self._judge(before, after, state)
         after.previous = before
         reward = self.reward_function(after)
@@ -175,7 +176,7 @@ class LandingEnv:
         self.gust = self.gust * (~done)[:, None]
         self.time = time * ~done
         self.view = self._look(starts, torch.zeros_like(time)).where(done, after)
-        self.lit = self.view.lit
+        self.lit, self.spent = self.view.lit, self.view.spent
         self.asked = torch.where(done, self.lit.sum(1).float(), self.asked)
         return self.observe(self.view), reward, done, info
 
@@ -196,7 +197,7 @@ class LandingEnv:
         share = lowest + (1 - lowest) * (column["throttle"] + 1) / 2
         # Tipping the nose one way means pushing the tail the other way.
         if "engines" in column:
-            self.lit = self._switch_engines(1.5 * (column["engines"] + 1))
+            self._switch_engines(1.5 * (column["engines"] + 1))
             tail = torch.stack((column["steer_pitch"], -column["steer_yaw"]), dim=1)
             front, back = (column["flaps_front"] + 1) / 2, (column["flaps_back"] + 1) / 2
             flaps = torch.stack((front, front, back, back), dim=1)
@@ -206,16 +207,20 @@ class LandingEnv:
         gimbal = (tail * self.dynamics.gimbal_limit)[:, None].expand(-1, 3, -1)
         return Commands(self.lit * share[:, None], gimbal, flaps, zeros)
 
-    def _switch_engines(self, wanted: Tensor) -> Tensor:
-        """[N, 3] which engines burn from now on, if the agent asks for ``wanted`` of them (0 to 3).
+    def _switch_engines(self, wanted: Tensor) -> None:
+        """Light engines or put them out, if the agent asks for ``wanted`` of them (0 to 3).
 
         Engines are not switched for a moment's whim: what counts is the average request over the
         last half second or so. The number changes once that is clearly closer to another one.
+        Each engine burns only once per flight, so that agents cannot flicker them on and off.
         """
         self.asked = self.asked + (wanted - self.asked) * DECISION_TIME / SWITCH_TIME
         now = self.lit.sum(1)
         count = torch.where((self.asked - now).abs() > 0.6, self.asked.round(), now)
-        return torch.arange(3, device=self.device) < count[:, None]
+        usable = ~self.spent
+        lit = usable & (usable.cumsum(1) <= count[:, None])
+        self.spent = self.spent | (self.lit & ~lit)
+        self.lit = lit
 
     def _wind_now(self) -> Tensor:
         """Wind at each rocket's height: steady wind that grows with height, plus gusts."""
@@ -228,9 +233,16 @@ class LandingEnv:
         height = self.state.position[:, 2:].clamp(min=1.0)
         return (self.steady_wind + self.gust) * (height / 10) ** (1 / 7)
 
-    def _look(self, state: RocketState, time: Tensor, lit: Tensor | None = None) -> View:
+    def _look(
+        self,
+        state: RocketState,
+        time: Tensor,
+        lit: Tensor | None = None,
+        spent: Tensor | None = None,
+    ) -> View:
         """Read off a view from the physics state."""
         position, velocity = self.dynamics.bottom(state)
+        lit = state.thrust > 0 if lit is None else lit
         nose = nose_direction(state.attitude)
         return View(
             position=position,
@@ -240,7 +252,8 @@ class LandingEnv:
             belly=belly_direction(state.attitude),
             fuel=state.fuel / 1000,
             throttle=state.thrust,
-            lit=state.thrust > 0 if lit is None else lit,
+            lit=lit,
+            spent=torch.zeros_like(lit) if spent is None else spent,
             steering=-state.gimbal[:, 0] / self.dynamics.gimbal_limit,
             flaps=state.flaps,
             time=time,
@@ -360,6 +373,7 @@ class LandingEnv:
             "yaw_rate": (view.nose_rate * left).sum(1),
             "fuel": view.fuel,
             "engines": view.lit.sum(1).float(),
+            "engines_left": (~view.lit & ~view.spent).sum(1).float(),
             "thrust": view.throttle.sum(1),
             "steer_pitch": -view.steering[:, 0],
             "steer_yaw": view.steering[:, 1],
