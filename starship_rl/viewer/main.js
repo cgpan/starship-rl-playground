@@ -13,6 +13,7 @@ const LEFT_COLOR = 'var(--left)';
 const RIGHT_COLOR = 'var(--right)';
 const PAUSE_AT_END = 3; // s to look at the result before the flight starts again
 const TIME_LAPSE_SPEED = 4;
+const SHORTEST_FRAME = 0.013; // s. Drawing for a 240 Hz monitor would only take the card from training
 const MOST_IN_MEMORY = 12; // replays
 
 const page = Object.fromEntries([...document.querySelectorAll('[id]')].map((node) => [node.id, node]));
@@ -100,6 +101,8 @@ function buildFleets() {
 // ------------------------------------------------------------------ The clock
 
 let previous = performance.now();
+let undrawn = 0; // s since the last picture
+let marker = null; // follows the last picture through the graphics card's queue
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -110,7 +113,25 @@ function frame(now) {
     state.time += dt * (state.timeLapse ? Math.max(state.speed, TIME_LAPSE_SPEED) : state.speed);
     if (state.time > endOfFlights() + PAUSE_AT_END || readyForNext()) nextRound();
   }
-  draw(dt);
+  undrawn += dt;
+  if (undrawn < SHORTEST_FRAME || cardIsBusy()) return;
+  draw(undrawn);
+  undrawn = 0;
+  const gl = renderer.getContext();
+  marker = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+}
+
+/**
+ * True while the graphics card is still drawing the last picture. Sending more would make a slow or
+ * busy card fall further and further behind, until the whole page stops answering.
+ */
+function cardIsBusy() {
+  const gl = renderer.getContext();
+  if (marker && gl.getSyncParameter(marker, gl.SYNC_STATUS) === gl.UNSIGNALED) return true;
+  gl.deleteSync(marker);
+  marker = null;
+  return false;
 }
 
 /** When following along, don't wait for the last few stragglers. */
