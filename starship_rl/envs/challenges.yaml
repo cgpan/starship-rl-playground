@@ -69,7 +69,8 @@
 
 2:
   name: Tilted and drifting
-  goal: Start tilted by up to 30 degrees and sliding sideways, 300 to 500 m up. Get upright and land.
+  goal: >-
+    Start tilted by up to 30 degrees and sliding sideways, 300 to 500 m up. Get upright and land.
   teaches: Steering with an engine that has both power and direction
   simplified: One engine is always lit, and it pushes along the centre line, as in Challenge 1.
   engines: 1
@@ -91,7 +92,8 @@
 
 3:
   name: Belly flop
-  goal: Fall flat on the belly from about 1,000 m up. Flip upright with the flaps and engines, and land.
+  goal: >-
+    Fall flat on the belly from about 1,000 m up. Flip upright with the flaps and engines, and land.
   teaches: Using flaps and engines together, in the manoeuvre a real Starship makes
   simplified: >-
     The three engines push along the centre line and swivel together. The real ones sit about 1 m
@@ -152,11 +154,14 @@
 
 4:
   name: From high up
-  goal: Come in fast and lying flat, 4 to 5 km up. Let the air slow you down, glide to the pad, flip and land.
+  goal: >-
+    Come in fast and lying flat, 4 to 5 km up. Keep the belly towards the air down to 1,500 m, so
+    that it slows you down, and glide to the pad. The engines work below 1,200 m. Flip and land.
   teaches: Planning ahead, because what the glide misses the engines cannot make up for
   simplified: >-
     Engines and flaps are as simple as in Challenge 3. The drag of the air does not change near the
-    speed of sound, and the ship starts slower than that.
+    speed of sound, and the ship starts slower than that. That the belly has to face the air and the
+    engines have to wait is a rule of this playground, too.
   engines: 3
   engines_on_centreline: true
   controls: *flaps_and_engines
@@ -172,7 +177,13 @@
     spin: 2
     fuel: [22, 27]
     flaps: [0.4, 0.8]
+  # Rules for the way down. The belly has to face the air, because on the real ship that is the side
+  # with the heat shield, so tipping too far ends the flight. And up there only the air may brake.
+  glide:
+    belly_down_above: 1500    # m
+    tilt: 45                  # deg, how far the ship may tip from lying flat
+    engines_below: 1200       # m, higher up they stay off
   plan: {start_height: 5000, braking: 4.0, top_speed: 100, lie_flat_above: 900, upright_below: 700}
-  training: {envs: 1024, updates: 250}  # if it starts from an agent that learned Challenge 3
+  training: {envs: 1024, updates: 250, after: 3}  # it helps to have learned Challenge 3 before
   landing_limits: {falling_speed: 2.0, sideways_speed: 1.0, tilt: 5.0, spin: 3.0, distance: 10.0}
   flight_limits: {tilt: 181, distance: 1500, height: 6000, time: 120}

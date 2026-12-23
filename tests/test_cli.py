@@ -102,6 +102,15 @@ def test_a_good_run_leads_to_the_next_challenge(tmp_path, monkeypatch, capsys):
     assert "--challenge 2 --start-from good" in capsys.readouterr().out
 
 
+def test_challenge_4_says_what_to_learn_first(tmp_path, capsys):
+    ppo = STARTERS / "ppo.py"
+    train(tmp_path, ppo, "--challenge", "4")
+    assert "Train on Challenge 3 first" in capsys.readouterr().out
+    train(tmp_path, ppo, "--challenge", "3", "--name", "flop")
+    train(tmp_path, ppo, "--challenge", "4", "--start-from", "flop")
+    assert "Tip:" not in capsys.readouterr().out
+
+
 def test_each_challenge_brings_its_own_training_size(tmp_path, monkeypatch):
     sizes = {}
 

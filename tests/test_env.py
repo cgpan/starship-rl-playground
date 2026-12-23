@@ -273,16 +273,44 @@ def test_the_flaps_can_lift_the_nose_without_any_engine():
     assert torch.equal(env.view.fuel, fuel)
 
 
+def stay_flat(env, now, engines):
+    """One step on which the flaps keep the ship lying flat."""
+    too_high = 3 * now["nose_up"] + 4 * now["pitch_rate"]
+    act(env, engines=engines, flaps_front=-0.2 - too_high, flaps_back=0.4 + too_high)
+
+
 def test_the_air_brakes_a_ship_that_comes_in_fast():
     env, readings = flying(4, num_envs=50, seed=1)
     assert (env.view.falling_speed > 195).all()
     for _ in range(120):
-        now = readings()
-        too_high = 3 * now["nose_up"] + 4 * now["pitch_rate"]  # let the flaps hold the ship flat
-        act(env, engines=-1, flaps_front=-0.2 - too_high, flaps_back=0.4 + too_high)
+        stay_flat(env, readings(), engines=-1)
     assert (env.view.falling_speed < 135).all() and (env.view.height > 1500).all()
     assert (readings()["nose_up"].abs() < 0.2).all()
     assert not env.view.lit.any()
+
+
+def test_high_up_the_engines_cannot_be_lit():
+    env, readings = flying(4, num_envs=50, seed=1)
+    lit_at = torch.zeros(50)
+    for _ in range(400):
+        before = env.view.height
+        stay_flat(env, readings(), engines=1)
+        lit_at = torch.where((lit_at == 0) & env.view.lit.any(1), before, lit_at)
+        if (lit_at > 0).all():
+            break
+    assert lit_at.max() <= 1200 and lit_at.min() > 1180  # as soon as they may
+
+
+def test_high_up_the_belly_has_to_face_the_air():
+    env, _ = flying(4, num_envs=50, seed=1)
+    for _ in range(60):
+        nose_up = env.view.nose[:, 2]
+        _, _, done, info = act(env, flaps_front=1, flaps_back=-1)  # lift the nose
+        assert not (done & (nose_up < 0.6)).any()  # sin(45 degrees) is 0.71
+        if done.any():
+            break
+    assert (info["final"].outcome[done] == TIPPED).all()
+    assert (info["final"].tilt[done] < 45).all() and (info["final"].height[done] > 1500).all()
 
 
 def test_lying_flat_is_right_up_high_and_wrong_down_low():

@@ -100,6 +100,11 @@ def train(options) -> None:
     training = settings.updates and file.can_learn
     size = f"{settings.envs:,} rockets" if training else f"{settings.flights:,} flights"
     print(f"{size} on the {device_name(settings.device)}. Saving to {run.path}")
+    if training and not starting_point and "after" in challenge.training:
+        print(
+            f"Tip: this one is hard to learn from nothing. Train on Challenge "
+            f"{challenge.training['after']} first, then add --start-from and the name of that run."
+        )
     server = _serve(options, current=name, training=name)
 
     def show(version: dict) -> None:

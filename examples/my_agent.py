@@ -85,8 +85,12 @@ class MyAgent:
                 changes.append((ratio - 1 - change).mean().detach())
             self.adjust_learning_rate(torch.stack(changes).mean().item(), rollout.progress)
 
+        # Explore a lot when a run starts, even if it carries on from an older one that had settled
+        # down, and less and less towards its end.
         most = self.first_noise + (self.last_noise - self.first_noise) * rollout.progress
         self.log_spread.data.clamp_(max=math.log(most))
+        if rollout.progress == 0:
+            self.log_spread.data.fill_(math.log(most))
 
         # Anything returned here is saved with the run and printed as training goes on.
         return {

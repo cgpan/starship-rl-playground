@@ -217,6 +217,8 @@ class LandingEnv:
         self.asked = self.asked + (wanted - self.asked) * DECISION_TIME / SWITCH_TIME
         now = self.lit.sum(1)
         count = torch.where((self.asked - now).abs() > 0.6, self.asked.round(), now)
+        if glide := self.challenge.glide:
+            count = count * (self.view.height <= glide["engines_below"])
         usable = ~self.spent
         lit = usable & (usable.float().cumsum(1) <= count[:, None])
         self.spent = self.spent | (self.lit & ~lit)
@@ -294,6 +296,10 @@ class LandingEnv:
         away = (after.distance > flight["distance"]) | (after.height > flight["height"])
         outcome = torch.where(away, FLEW_AWAY, outcome)
         outcome = torch.where(after.tilt > flight["tilt"], TIPPED, outcome)
+        if glide := self.challenge.glide:
+            tipped = (after.tilt - 90).abs() > glide["tilt"]
+            high = after.height > glide["belly_down_above"]
+            outcome = torch.where(tipped & high, TIPPED, outcome)
         after.outcome = torch.where(touched, landing, outcome)
         after.touched = touched
         return after, state

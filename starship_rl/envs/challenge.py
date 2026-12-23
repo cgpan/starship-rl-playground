@@ -27,6 +27,7 @@ class Challenge:
     training: dict[str, int]
     landing_limits: dict[str, float]
     flight_limits: dict[str, float]
+    glide: dict[str, float] | None = None  # rules for the way down, if there are any
 
 
 def all_challenges() -> dict[int, Challenge]:

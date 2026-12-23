@@ -229,6 +229,16 @@ def test_agents_come_back_with_everything_they_learned(tmp_path):
     assert not torch.equal(trainer2.agent.log_spread, trainer.agent.log_spread)
 
 
+def test_a_run_that_carries_on_explores_again(tmp_path):
+    trainer = make_trainer(tmp_path, STARTERS / "ppo.py")
+    noise = trainer.agent.log_spread
+    noise.data.fill_(-3.0)  # what an earlier run may leave behind
+    trainer.agent.learn(trainer.collector.collect(progress=0.0)[0])
+    assert torch.allclose(noise.exp(), torch.tensor(0.6))
+    trainer.agent.learn(trainer.collector.collect(progress=0.9)[0])
+    assert (noise.exp() < 0.2).all()
+
+
 def test_a_policy_that_cannot_be_saved_is_reported(tmp_path):
     text = """
 import torch
