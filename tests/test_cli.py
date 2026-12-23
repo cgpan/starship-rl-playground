@@ -8,7 +8,7 @@ import torch
 
 from starship_rl import cli
 from starship_rl.cli import main
-from starship_rl.envs import all_challenges
+from starship_rl.envs import all_challenges, get_challenge
 from starship_rl.training import devices
 from starship_rl.training.runs import RunFolder
 from starship_rl.training.trainer import Trial
@@ -84,6 +84,22 @@ def test_what_was_learned_can_move_on_to_a_challenge_that_fits(small_runs, tmp_p
     problem = capsys.readouterr().err
     assert "learned Challenge 1, with 14 readings and 3 controls" in problem
     assert "from a run of Challenge 3 or 4" in problem
+
+
+def test_a_good_run_leads_to_the_next_challenge(tmp_path, monkeypatch, capsys):
+    def after(number):
+        return cli._next_challenge("my.py", get_challenge(number), "run-1")
+
+    assert after(1) == "starship train my.py --challenge 2 --start-from run-1"
+    assert after(2) == "starship train my.py --challenge 3"
+    assert after(3) == "starship train my.py --challenge 4 --start-from run-1"
+    assert after(4) is None
+
+    train(tmp_path, STARTERS / "ppo.py", "--name", "bad")
+    assert "next challenge" not in capsys.readouterr().out
+    monkeypatch.setattr(cli, "READY_FOR_MORE", 0)
+    train(tmp_path, STARTERS / "ppo.py", "--name", "good")
+    assert "--challenge 2 --start-from good" in capsys.readouterr().out
 
 
 def test_each_challenge_brings_its_own_training_size(tmp_path, monkeypatch):

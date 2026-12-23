@@ -85,7 +85,7 @@
     spin: 5
     fuel: [16, 20]
   plan: {start_height: 500, braking: 2.0, top_speed: 100}
-  training: {envs: 512, updates: 150}
+  training: {envs: 512, updates: 250}
   landing_limits: {falling_speed: 2.0, sideways_speed: 1.0, tilt: 5.0, spin: 3.0, distance: 10.0}
   flight_limits: {tilt: 100, distance: 300, height: 700, time: 60}
 
@@ -173,6 +173,6 @@
     fuel: [22, 27]
     flaps: [0.4, 0.8]
   plan: {start_height: 5000, braking: 4.0, top_speed: 100, lie_flat_above: 900, upright_below: 700}
-  training: {envs: 1024, updates: 400}
+  training: {envs: 1024, updates: 250}  # if it starts from an agent that learned Challenge 3
   landing_limits: {falling_speed: 2.0, sideways_speed: 1.0, tilt: 5.0, spin: 3.0, distance: 10.0}
   flight_limits: {tilt: 181, distance: 1500, height: 6000, time: 120}

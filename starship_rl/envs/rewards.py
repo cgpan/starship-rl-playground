@@ -33,7 +33,7 @@ def trouble(state: View) -> Tensor:
         low, high = plan["upright_below"], plan["lie_flat_above"]
         right_tilt = 90 * ((height - low) / (high - low)).clamp(0, 1)
     return (
-        state.distance / (5 + height / 50)  # up high there is still time to move over
+        state.distance / (height / 40).clamp(min=5)  # up high there is still time to move over
         + 4 * state.height / plan["start_height"]
         + (state.falling_speed - right_speed).abs() / 5
         + state.sideways_speed / 3

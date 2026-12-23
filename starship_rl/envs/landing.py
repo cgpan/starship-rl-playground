@@ -218,7 +218,7 @@ class LandingEnv:
         now = self.lit.sum(1)
         count = torch.where((self.asked - now).abs() > 0.6, self.asked.round(), now)
         usable = ~self.spent
-        lit = usable & (usable.cumsum(1) <= count[:, None])
+        lit = usable & (usable.float().cumsum(1) <= count[:, None])
         self.spent = self.spent | (self.lit & ~lit)
         self.lit = lit
 

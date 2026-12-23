@@ -41,6 +41,7 @@ STARTERS = {
     "random": ("random_agent.py", "random actions, the floor to beat"),
 }
 MOST_ROCKETS = 16384
+READY_FOR_MORE = 0.9  # share of landings that earns a hint about the next challenge
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -125,6 +126,9 @@ def train(options) -> None:
             f"Best version: {best['version']}, which landed {landed}."
         )
     print(f"To check it on new starts:  starship score {name}")
+    if info["updates_done"] and best["score"]["landed"] >= READY_FOR_MORE:
+        if command := _next_challenge(options.agent, challenge, name):
+            print(f"For the next challenge:     {command}")
     _keep_serving(server)
 
 
@@ -149,15 +153,25 @@ def _version_row(version: dict) -> str:
     )
 
 
+def _next_challenge(agent: str, challenge: Challenge, run: str) -> str | None:
+    """The command that carries on from this run, if there is a harder challenge."""
+    following = all_challenges().get(challenge.number + 1)
+    if following is None:
+        return None
+    carry_on = f" --start-from {run}" if _interface(following) == _interface(challenge) else ""
+    return f"starship train {agent} --challenge {following.number}{carry_on}"
+
+
+def _interface(challenge: Challenge) -> tuple:
+    """What a policy depends on: the readings, their scales and the controls."""
+    return list(challenge.senses.items()), list(challenge.controls)
+
+
 def _check_it_fits(name: str, before: Challenge, now: Challenge) -> None:
     """A policy can only move on to a challenge with the same readings and controls."""
-
-    def interface(challenge: Challenge):
-        return list(challenge.senses.items()), list(challenge.controls)
-
-    if interface(before) == interface(now):
+    if _interface(before) == _interface(now):
         return
-    fits = [c for c in all_challenges().values() if interface(c) == interface(now)]
+    fits = [c for c in all_challenges().values() if _interface(c) == _interface(now)]
     raise ValueError(
         f"{name} learned Challenge {before.number}, with {len(before.senses)} readings and "
         f"{len(before.controls)} controls. Challenge {now.number} has {len(now.senses)} and "
@@ -467,7 +481,7 @@ def _parser() -> argparse.ArgumentParser:
 
     def flying(sub):
         sub.add_argument("agent", help="your Python file")
-        sub.add_argument("--challenge", type=int, help="1 to 4 (default: 1)")
+        sub.add_argument("--challenge", type=int, help="which one, 1 to 4 (default: 1)")
         sub.add_argument("--seed", type=int, default=0, help="change it for different luck")
         sub.add_argument("--wind", type=number(0, float), default=0.0, help="strongest wind, m/s")
         sub.add_argument("--show", type=number(1), default=256, help="rockets to score and show")

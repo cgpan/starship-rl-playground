@@ -4,6 +4,7 @@ import pytest
 import torch
 
 from starship_rl import LandingEnv
+from starship_rl.envs import all_challenges
 from starship_rl.training.agent_file import Task, load_agent_file, policy
 from starship_rl.training.devices import DeviceError, available_devices, check_device
 from starship_rl.training.flights import fly
@@ -15,15 +16,16 @@ from .conftest import STARTERS, train
 GPUS = [device for device in available_devices() if device != "cpu"]
 
 
-def fly_the_pilot(device, wind=0.0):
-    env = LandingEnv(num_envs=64, device=device, wind=wind)
+def fly_the_pilot(device, challenge):
+    env = LandingEnv(challenge, num_envs=64, device=device)
     pilot = load_agent_file(STARTERS / "pilot.py").create(Task.of(env))
-    return fly(env, policy(pilot, explore=False), env.sample_starts(64, seed=1, wind=wind))
+    return fly(env, policy(pilot, explore=False), env.sample_starts(64, seed=1))
 
 
 @pytest.mark.parametrize("gpu", GPUS)
-def test_flights_are_the_same_as_on_the_cpu(gpu):
-    here, there = fly_the_pilot("cpu"), fly_the_pilot(gpu)
+@pytest.mark.parametrize("challenge", all_challenges())
+def test_flights_are_the_same_as_on_the_cpu(gpu, challenge):
+    here, there = fly_the_pilot("cpu", challenge), fly_the_pilot(gpu, challenge)
     assert (there.outcome == here.outcome).all()
     assert there.value("fuel") == pytest.approx(here.value("fuel"), abs=0.05)
     assert there.value("x") == pytest.approx(here.value("x"), abs=0.05)

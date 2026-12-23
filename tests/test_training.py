@@ -276,6 +276,16 @@ def test_a_half_written_line_is_left_for_later(small_runs, tmp_path):
     assert [v["version"] for v in copy.versions()] == [0, 1, 2, 3]
 
 
+def test_runs_from_before_there_were_challenges_still_open(small_runs, tmp_path):
+    old = tmp_path / "old"
+    shutil.copytree(small_runs / "small-1", old)
+    text = (old / "run.json").read_text(encoding="utf-8")
+    (old / "run.json").write_text(text.replace('"challenge": 1', '"level": 1'), encoding="utf-8")
+    run = RunFolder(old)
+    assert run.info()["challenge"] == 1 and "level" not in run.info()
+    assert Reflyer(run, load_agent_file(run.agent_file)).fly(3, wind=0, flights=4).score()
+
+
 def test_a_task_describes_the_challenge():
     task = Task.of(LandingEnv(num_envs=2))
     assert (task.obs_dim, task.action_dim) == (len(task.senses), len(task.controls)) == (14, 3)
