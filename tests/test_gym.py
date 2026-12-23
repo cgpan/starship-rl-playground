@@ -11,8 +11,9 @@ from gymnasium.wrappers.vector import RecordEpisodeStatistics  # noqa: E402
 from starship_rl.gym import StarshipVectorEnv  # noqa: E402
 
 
-def test_it_works_with_gymnasiums_own_tools():
-    envs = RecordEpisodeStatistics(StarshipVectorEnv(num_envs=16))
+@pytest.mark.parametrize("challenge", [1, 3])
+def test_it_works_with_gymnasiums_own_tools(challenge):
+    envs = RecordEpisodeStatistics(StarshipVectorEnv(num_envs=16, challenge=challenge))
     envs.action_space.seed(0)
     obs, info = envs.reset(seed=0)
     assert envs.observation_space.contains(obs) and info == {}

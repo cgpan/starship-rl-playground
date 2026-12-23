@@ -73,24 +73,45 @@ starship fly pilot.py --challenge 4
 | 4 | From high up | Flat on the belly, 4 to 5 km up, falling at 200 to 250 m/s | The air as a brake, and a glide to the pad |
 
 The same agent file works for all of them, because it asks the playground how many readings and
-controls there are:
+controls there are. What it learned in Challenge 1 helps in Challenge 2, and what it learned in 3
+helps in 4:
 
 ```bash
-starship train my_agent.py --challenge 2
+starship train my_agent.py --challenge 2 --start-from my_agent-1
 starship train my_agent.py --challenge 3 --name flop
 starship train my_agent.py --challenge 4 --start-from flop
 ```
 
-RESULTS
-
 `starship challenges 3` explains every reading and control of Challenge 3.
 
 **The last two follow a real landing.** The ship falls on its belly, so the air slows it down without
-using any fuel. Its four flaps hold it flat. Then the front flaps open, the back ones fold, the nose
-comes up, and the engines light and swing the ship upright. Each engine gives 40 to 100%
-of its thrust, swivels by up to 10°, and can be lit once per flight. The hand-written
-pilot's landing burn takes about 17 s, on three, then two, then one engine. SpaceX gives about 18 s and
-the same order for [Flight 16](https://www.spacex.com/launches/starship-flight-16).
+using any fuel, and its four flaps hold it flat. Then the front flaps open, the back ones fold, and
+the nose comes up. The engines light and swing the ship upright. Each one gives 40 to 100% of its
+thrust and swivels by up to 10°.
+
+![A trained agent falls flat, lifts its nose with the flaps, turns upright on its engines and touches down](docs/flip.jpg)
+
+A few rules keep agents from landing in ways the real ship would not. Each engine can be lit only
+once per flight. In Challenge 4 the belly has to face the air down to 1,500 m, because on the real
+ship that is the side with the heat shield, and the engines only work below 1,200 m.
+
+**How well the PPO starter does.** It was trained three times on every challenge, each time with a
+different random seed. Then it flew 1,000 starts it had never seen. The times are for one core of a
+cloud computer's CPU:
+
+| Challenge | Training | Landed | Hand-written pilot |
+|---|---|---|---|
+| 1 | 2.5 million decisions, about 1 minute | 98.6%, 99.2% and 99.6% | 100% |
+| 2, starting from 1 | 8.2 million, about 2 minutes | 94.3%, 97.7% and 99.2% | 94% |
+| 3 | 8.2 million, about 2 minutes | 99.4%, 100% and 100% | 99.8% |
+| 4, starting from 3 | 16.4 million, about 5 minutes | 97.8%, 98.6% and 99.6% | 100% |
+
+The head start matters. Twice, the starter trained on Challenge 4 from nothing, for just as long. One
+of those agents landed 22% of its flights, and the other none.
+
+The pilot's landing burn takes about 17 s in Challenge 3, on three, then two, then one engine. SpaceX
+gives about 18 s and the same order for
+[Flight 16](https://www.spacex.com/launches/starship-flight-16).
 
 ## Writing your own agent
 
@@ -137,7 +158,7 @@ def reward(state):
 
 ## The 3D page
 
-![Following one rocket down to its pad](docs/follow.jpg)
+![Following one rocket as it turns upright, while hundreds of others do the same](docs/follow.jpg)
 
 - **Learning** moves through the saved versions of your policy. **Play all versions** shows them one
   after another. **Compare** puts two side by side, flying from the same starts.
@@ -217,7 +238,7 @@ The same task is available as a [Gymnasium](https://gymnasium.farama.org) vector
 ```python
 from starship_rl.gym import StarshipVectorEnv  # needs: pip install gymnasium
 
-envs = StarshipVectorEnv(num_envs=256)
+envs = StarshipVectorEnv(num_envs=256, challenge=1)
 obs, info = envs.reset(seed=0)
 obs, reward, terminated, truncated, info = envs.step(envs.action_space.sample())
 ```
