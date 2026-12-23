@@ -1,4 +1,195 @@
 # Starship landing playground
 
-Practice reinforcement learning by landing a simulated Starship. The code arrives with the first
-pull request.
+Practice reinforcement learning by writing the Python code that lands a simulated Starship.
+Hundreds of rockets fly at once, and a 3D page in your browser shows your policy getting better.
+
+![An early version crashing on the left, and a trained version landing on the right](docs/compare.jpg)
+
+This is a learning environment, not a validated model of Starship. SpaceX has published only 3 of
+the 30 numbers it uses. [How real is it?](#how-real-is-it) says where the others come from.
+
+## Install
+
+You need Python 3.11 or newer, Git, and a current Chrome, Edge, Firefox or Safari.
+
+**Windows with an NVIDIA card.** In Command Prompt:
+
+```bat
+git clone https://github.com/cgpan/starship-rl-playground
+cd starship-rl-playground
+py -m venv .venv
+.venv\Scripts\activate
+pip install torch --index-url https://download.pytorch.org/whl/cu132
+pip install -e .
+```
+
+The `--index-url` part matters: on Windows, plain `pip install torch` gives you a version that cannot
+use the graphics card. If that address stops working, [pytorch.org](https://pytorch.org/get-started/locally/)
+shows the current one.
+
+**Mac with Apple silicon, or Linux.** In a terminal:
+
+```bash
+git clone https://github.com/cgpan/starship-rl-playground
+cd starship-rl-playground
+python3 -m venv .venv
+source .venv/bin/activate
+pip install torch
+pip install -e .
+```
+
+Then run `starship benchmark`. It lists the devices PyTorch can use here, how fast each one trains,
+and how much graphics memory that takes.
+
+## Your first landing
+
+```bash
+starship new my_agent.py      # writes a complete PPO agent for you to change
+starship train my_agent.py    # trains it, and opens the 3D page in your browser
+starship score my_agent-1     # flies 1,000 starts it has never seen
+```
+
+The starter usually lands more than 95% of its flights after 150 updates, which takes about a
+minute. To see what good flying looks like first, watch the hand-written controller:
+
+```bash
+starship new pilot.py --from pilot
+starship fly pilot.py
+```
+
+## Writing your own agent
+
+Your file needs one class with two methods:
+
+```python
+class MyAgent:
+    def __init__(self, env):  # env.obs_dim, env.action_dim, env.device, env.num_envs
+        ...
+
+    def act(self, obs):  # obs: [rockets, 14 readings]
+        return actions  # [rockets, 3 controls], each from -1 to 1
+
+    def learn(self, rollout):  # called after every 64 decisions
+        rollout.observations  # [steps, rockets, readings]
+        rollout.actions  # [steps, rockets, controls]
+        rollout.rewards  # [steps, rockets]
+        rollout.dones  # [steps, rockets], True where a flight ended
+        rollout.last_observation  # [rockets, readings], what comes after the last step
+        return {"loss": 0.1}  # optional numbers to keep with the run
+```
+
+Everything is a PyTorch tensor on `env.device`. `starship levels` explains each reading and control.
+
+- For more or fewer steps between calls to `learn`, set `rollout_steps = 128` on the class.
+- `act(self, obs, explore=True)` gets `explore=False` when the policy is being scored, so you can
+  switch off random exploration there.
+- Keep the agent in one file. Every run stores a copy, so that you can always fly it again.
+
+**Your own reward.** Add a function called `reward` to the same file. It gets the
+[state of every rocket](starship_rl/envs/view.py) and returns one number for each:
+
+```python
+from starship_rl import default_reward
+
+
+def reward(state):
+    return default_reward(state) + 0.5 * state.landed * state.fuel
+```
+
+[examples/save_fuel.py](examples/save_fuel.py) is this idea in full.
+[rewards.py](starship_rl/envs/rewards.py) shows how the default reward works.
+
+## The 3D page
+
+![Following one rocket down to its pad](docs/follow.jpg)
+
+- **Learning** moves through the saved versions of your policy. **Play all versions** shows them one
+  after another. **Compare** puts two side by side, flying from the same starts.
+- **Click a rocket** to follow it and read its speed, tilt, fuel, engines and flaps.
+- **Click a chart** to jump to that moment in training.
+- **Wind** flies the version again in a steady wind, to see how much it can cope with.
+- Space pauses. The left and right arrow keys change the version.
+
+Each version flies the same 256 test starts, and the page plays the recordings at normal speed while
+training carries on. It is served by your own computer, to your own computer only.
+
+Runs are kept in the `runs` folder, about 20 MB each. `starship watch` opens them again. Only open
+runs you made yourself or trust, because a run contains Python code that the page can run.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `starship train FILE` | Train an agent and watch it learn |
+| `starship fly FILE` | Watch an agent as it is, without training |
+| `starship watch [RUN]` | Open the page on runs you already have |
+| `starship score RUN` or `FILE` | Test an agent on 1,000 new starts |
+| `starship new FILE` | Write a starter agent: PPO, `--from pilot` or `--from random` |
+| `starship levels` | Show what the agent sees and controls |
+| `starship benchmark` | Measure training speed and graphics memory |
+
+Useful options for `train`, and `--help` lists the rest:
+
+| Option | Meaning |
+|---|---|
+| `--envs 1024` | Rockets that train at once (256 if you don't say) |
+| `--vram-budget 4` | Use as many rockets as fit in 4 GB of graphics memory |
+| `--updates 300` | Learn for longer (150 if you don't say) |
+| `--device cpu` | Choose `cpu`, `cuda` or `mps` yourself. Otherwise the fastest is picked |
+| `--wind 8` | Train in random winds of up to 8 m/s |
+| `--start-from my_agent-1` | Continue from what an earlier run learned |
+
+Don't be surprised if the CPU is picked. With a small network and a few hundred rockets, it can be
+the faster one. Graphics cards need thousands of rockets or bigger networks to keep them busy.
+
+## Levels
+
+**Level 1, Soft touchdown** is ready. The ship starts upright, 100 to 200 m above the pad and
+already coming down, and has to land gently. It has one engine that is always lit and pushes along
+the centre line. On the real ship the engines sit off centre.
+
+Planned next: 2, a tilted start with sideways drift. 3, the belly flop, flip and landing burn.
+4, a catch by the tower in wind.
+
+## How real is it?
+
+The simulator moves each ship as one rigid body in 3D. Its mass, centre of mass and inertia change
+as fuel burns. Engines take time to respond and to swivel. Drag depends on how the ship meets the
+air, and wind pushes it around.
+
+Every number is in [starship_v3.yaml](starship_rl/sim/starship_v3.yaml), labelled `published` (SpaceX
+states it), `estimate` (someone outside SpaceX does) or `assumption`. SpaceX publishes the ship's size
+and engine thrust, but not its landing mass, centre of mass or fuel left. **About the numbers** on
+the 3D page shows the whole list. To try other values, copy the file, edit it and train with
+`--vehicle my_ship.yaml`.
+
+## Other RL libraries
+
+The same task is available as a [Gymnasium](https://gymnasium.farama.org) vector environment:
+
+```python
+from starship_rl.gym import StarshipVectorEnv  # needs: pip install gymnasium
+
+envs = StarshipVectorEnv(num_envs=256)
+obs, info = envs.reset(seed=0)
+obs, reward, terminated, truncated, info = envs.step(envs.action_space.sample())
+```
+
+## Changing the playground itself
+
+```bash
+pip install -e ".[dev]"
+python -m pytest -m "not slow"    # about a minute; the slow test trains PPO for real
+ruff check . && ruff format .
+```
+
+| Folder | What is in it |
+|---|---|
+| `starship_rl/sim` | Physics and the rocket's numbers |
+| `starship_rl/envs` | Levels, rewards, and the rules for a landing |
+| `starship_rl/agents` | The starter agents |
+| `starship_rl/training` | The training loop, saved versions and recordings |
+| `starship_rl/server`, `starship_rl/viewer` | The 3D page and the small server behind it |
+
+The 3D page uses [three.js](https://threejs.org), which is included with its licence. Its tests need
+Google Chrome.
