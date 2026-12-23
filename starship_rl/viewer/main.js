@@ -1,6 +1,6 @@
 // Ties the page together: which run and versions are on screen, the clock, and the controls.
 import * as THREE from './vendor/three.min.js';
-import { askJson, Disconnected } from './api.js';
+import { askJson } from './api.js';
 import { CameraCrew } from './camera.js';
 import { Charts } from './charts.js';
 import { el, short } from './dom.js';
@@ -542,7 +542,7 @@ async function start() {
   const wanted = new URLSearchParams(location.hash.slice(1));
   const number = (name) => (wanted.has(name) ? Number(wanted.get(name)) : undefined);
   let current; // the run this server was started for
-  let lost = false;
+  let trouble = false;
   for (;;) {
     try {
       const newest = await refreshRuns();
@@ -565,10 +565,10 @@ async function start() {
           if (more && sides().every((side) => side.replay)) showResults();
         }
       }
-      if (lost) say(null);
-      lost = false;
+      if (trouble) say(null);
+      trouble = false;
     } catch (problem) {
-      lost = problem instanceof Disconnected;
+      trouble = true;
       say(problem.message);
     }
     await wait(state.data?.info.status === 'training' || !state.run ? 1000 : 3000);

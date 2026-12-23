@@ -26,6 +26,7 @@ starship_rl = ["sim/*.yaml", "envs/*.yaml", "viewer/*", "viewer/vendor/*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["slow: takes about a minute (skip with -m 'not slow')"]
+faulthandler_timeout = 100  # s, after which a stuck test shows where it is stuck
 
 [tool.ruff]
 line-length = 100

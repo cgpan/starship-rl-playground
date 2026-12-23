@@ -36,7 +36,7 @@ jobs:
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -e ".[dev]"
       - run: ruff check . && ruff format --check .
-      - run: python -m pytest -m "not slow" --durations=10
+      - run: python -m pytest -v -m "not slow" --durations=10
 
   learning:
     name: PPO learns to land
@@ -53,10 +53,13 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: python -m pytest -m slow
 
-  # Mac minutes cost ten times as much, so this runs once per pull request, or when asked for.
+  # Mac minutes cost ten times as much, so this runs once per pull request. To run it on every push,
+  # give the pull request the label "mac".
   mac:
     name: macOS, Python 3.13
-    if: github.event_name == 'workflow_dispatch' || github.event.action == 'opened'
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.action == 'opened'
+      || contains(github.event.pull_request.labels.*.name, 'mac')
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -68,4 +71,5 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install torch
       - run: pip install -e ".[dev]"
-      - run: python -m pytest -m "not slow" --durations=10
+      - run: starship benchmark --envs 64 256
+      - run: python -m pytest -v -m "not slow" --durations=10

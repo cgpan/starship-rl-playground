@@ -139,6 +139,9 @@ Useful options for `train`, and `--help` lists the rest:
 | `--wind 8` | Train in random winds of up to 8 m/s |
 | `--start-from my_agent-1` | Continue from what an earlier run learned |
 
+With fewer rockets, train for longer. 64 rockets need about 300 updates to land as reliably as 256 do
+after 150.
+
 Don't be surprised if the CPU is picked. With a small network and a few hundred rockets, it can be
 the faster one. Graphics cards need thousands of rockets or bigger networks to keep them busy.
 

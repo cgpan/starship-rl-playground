@@ -166,7 +166,14 @@ def _choose_device_and_size(options, settings: Settings, file: AgentFile, vehicl
     trials = []
     for device in devices:
         settings.device = device
-        trials.append(try_device(file, settings, vehicle))
+        try:
+            trials.append(try_device(file, settings, vehicle))
+        except (RuntimeError, TypeError) as problem:
+            if device == "cpu":  # so it is not about the device
+                raise
+            # For example out of memory, or an operation that Apple GPUs do not have.
+            print(f"  {device_name(device)}: left out, because {str(problem).splitlines()[0]}")
+            continue
         print("  " + _trial_row(trials[-1]))
     settings.device = max(trials, key=lambda t: t.decisions_per_second).device
 

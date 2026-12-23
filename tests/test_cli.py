@@ -120,6 +120,21 @@ def test_the_fastest_device_is_chosen(monkeypatch):
     assert settings.device == "cuda"
 
 
+def test_a_graphics_card_that_cannot_run_the_agent_is_left_out(monkeypatch, capsys):
+    def pretend(file, settings, vehicle):
+        if settings.device == "mps":
+            raise NotImplementedError("this operation is missing\nand a long explanation")
+        return Trial(settings.device, settings.envs, 9e4, None)
+
+    monkeypatch.setattr(cli, "available_devices", lambda: ["cpu", "mps"])
+    monkeypatch.setattr(cli, "try_device", pretend)
+    settings = cli.Settings()
+    options = cli._parser().parse_args(["train", "x.py"])
+    cli._choose_device_and_size(options, settings, None, None)
+    assert settings.device == "cpu"
+    assert "Apple GPU: left out, because this operation is missing\n" in capsys.readouterr().out
+
+
 def test_benchmark_prints_a_row_per_size(monkeypatch, capsys):
     monkeypatch.setattr(cli, "available_devices", lambda: ["cpu"])
     assert main(["benchmark", "--envs", "4", "8"]) == 0

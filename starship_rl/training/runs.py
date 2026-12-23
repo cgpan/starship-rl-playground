@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import torch
@@ -52,11 +53,12 @@ class RunFolder:
     # ------------------------------------------------------------ run.json
 
     def info(self) -> dict:
-        return json.loads((self.path / "run.json").read_text(encoding="utf-8"))
+        file = self.path / "run.json"
+        return json.loads(_patiently(lambda: file.read_text(encoding="utf-8")))
 
     def update_info(self, **changes) -> dict:
         file = self.path / "run.json"
-        info = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+        info = self.info() if file.exists() else {}
         info.update(changes)
         _write_whole(file, json.dumps(info, indent=2).encode())
         return info
@@ -112,14 +114,17 @@ def _write_whole(file: Path, data: bytes) -> None:
     """Write a file so that readers see the old one or the new one, never half of it."""
     partial = file.with_name(file.name + ".part")
     partial.write_bytes(data)
-    for attempt in range(20):
+    _patiently(lambda: os.replace(partial, file))
+
+
+def _patiently(action: Callable):
+    """Windows refuses for a moment while somebody else has the file open, so try for a second."""
+    for _ in range(20):
         try:
-            os.replace(partial, file)
-            return
-        except PermissionError:  # Windows refuses while another program has the file open
-            if attempt == 19:
-                raise
+            return action()
+        except PermissionError:
             time.sleep(0.05)
+    return action()
 
 
 def _append_line(file: Path, line: dict) -> None:
