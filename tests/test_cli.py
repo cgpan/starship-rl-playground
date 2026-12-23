@@ -90,7 +90,7 @@ def test_mistakes_in_your_own_code_keep_their_traceback(tmp_path):
 def test_the_memory_budget_picks_the_number_of_rockets(monkeypatch, capsys):
     """With a pretend GPU that needs 1 GB plus 1 MB per rocket."""
 
-    def pretend(file, settings, vehicle):
+    def pretend(file, settings, vehicle, timing):
         if settings.envs > 6000:
             raise torch.OutOfMemoryError
         return Trial(settings.device, settings.envs, 1e5, int(1e9 + 1e6 * settings.envs))

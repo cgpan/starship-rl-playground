@@ -191,7 +191,7 @@ def _rockets_within(budget: float, settings: Settings, file: AgentFile, vehicle)
     while count <= MOST_ROCKETS:
         settings.envs = count
         try:
-            trial = try_device(file, settings, vehicle)
+            trial = try_device(file, settings, vehicle, timing=0)  # only the memory matters
         except torch.OutOfMemoryError:
             break
         print("  " + _trial_row(trial))

@@ -272,8 +272,8 @@ class Trial:
     memory: int | None  # bytes at the busiest moment, or None where it can't be measured
 
 
-def try_device(file: AgentFile, settings: Settings, vehicle: Vehicle) -> Trial:
-    """Time one update with a throwaway agent, after one more to warm up."""
+def try_device(file: AgentFile, settings: Settings, vehicle: Vehicle, timing: float = 1.5) -> Trial:
+    """Let a throwaway agent learn for ``timing`` seconds, and go by its fastest update."""
     device = settings.device
     check_device(device)
     forget_memory_used(device)
@@ -287,9 +287,11 @@ def try_device(file: AgentFile, settings: Settings, vehicle: Vehicle) -> Trial:
             agent.learn(rollout)
         wait_for(device)
 
-    one_update()
-    started = time.perf_counter()
-    one_update()
-    seconds = time.perf_counter() - started
+    one_update()  # slower than the others, because it sets everything up
+    times: list[float] = []
+    while not times or sum(times) < timing:
+        started = time.perf_counter()
+        one_update()
+        times.append(time.perf_counter() - started)
     decisions = collector.steps * settings.envs
-    return Trial(device, settings.envs, decisions / seconds, memory_used(device))
+    return Trial(device, settings.envs, decisions / min(times), memory_used(device))

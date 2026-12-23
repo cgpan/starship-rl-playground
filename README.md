@@ -145,8 +145,19 @@ Useful options for `train`, and `--help` lists the rest:
 With fewer rockets, train for longer. 64 rockets need about 300 updates to land as reliably as 256 do
 after 150.
 
-Don't be surprised if the CPU is picked. With a small network and a few hundred rockets, it can be
-the faster one. Graphics cards need thousands of rockets or bigger networks to keep them busy.
+Don't be surprised if the CPU is picked. One rocket needs very little calculation, so it takes
+thousands of rockets, or a bigger network, to keep a graphics card busy. This is what
+`starship benchmark` measured on a Windows PC with an RTX 4070 Super, in decisions per second:
+
+| Rockets | CPU | RTX 4070 Super | Graphics memory, of 12 GB |
+|---|---|---|---|
+| 64 | 17,600 | 6,280 | 0.03 GB |
+| 256 | 53,300 | 11,700 | 0.03 GB |
+| 1,024 | 124,000 | 48,700 | 0.07 GB |
+| 4,096 | 207,000 | 358,000 | 0.22 GB |
+
+These are rough numbers. A few minutes later, the same card managed 27,700 with 256 rockets. The
+memory is what the rockets, the network and its training take. PyTorch and the driver need some more.
 
 ## Levels
 

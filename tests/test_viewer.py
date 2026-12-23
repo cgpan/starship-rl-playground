@@ -64,6 +64,26 @@ def test_the_flight_plays_and_a_rocket_can_be_followed(page):
     expect(page.locator("#camera")).to_have_value("overview")
 
 
+def test_a_slow_graphics_card_gets_a_break_after_every_picture(page):
+    pictures = page.evaluate(
+        """async () => {
+            const gl = document.querySelector('#scene').getContext('webgl2');
+            const sent = [];
+            const fenceSync = gl.fenceSync.bind(gl);
+            gl.fenceSync = (...how) => { sent.push(performance.now()); return fenceSync(...how); };
+            // Pretend that every picture takes 100 ms.
+            const drawing = () => performance.now() < sent.at(-1) + 100;
+            gl.getSyncParameter = () => (drawing() ? gl.UNSIGNALED : gl.SIGNALED);
+            await new Promise((done) => { setTimeout(done, 1500); });
+            delete gl.fenceSync;
+            delete gl.getSyncParameter;
+            return sent;
+        }"""
+    )
+    gaps = [later - earlier for earlier, later in zip(pictures, pictures[1:], strict=False)]
+    assert len(gaps) >= 2 and min(gaps) > 150
+
+
 def test_tables_and_sources_are_one_click_away(page):
     page.locator("#open-table").click()
     expect(page.locator("#versions-table tbody tr")).to_have_count(4)
