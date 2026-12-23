@@ -127,3 +127,15 @@ def test_two_viewers_use_different_ports(server, small_runs):
     other = ViewerServer(small_runs)
     assert other.port != server.port
     other._http.server_close()
+
+
+def test_a_closed_browser_tab_leaves_no_traceback(server, capfd):
+    def after(problem):
+        try:
+            raise problem
+        except type(problem):
+            server._http.handle_error(None, ("127.0.0.1", 1))
+        return capfd.readouterr().err
+
+    assert after(ConnectionResetError()) == ""
+    assert "ZeroDivisionError" in after(ZeroDivisionError())

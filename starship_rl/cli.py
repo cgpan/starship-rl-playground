@@ -15,6 +15,13 @@ from .envs import OUTCOMES, all_levels, get_level
 from .server import ViewerServer
 from .sim import Vehicle
 from .training.agent_file import AgentError, AgentFile, Task, load_agent_file, policy
+from .training.devices import (
+    DeviceError,
+    available_devices,
+    check_device,
+    device_name,
+    why_no_gpu,
+)
 from .training.flights import fly
 from .training.runs import RunFolder, list_runs, new_name
 from .training.trainer import (
@@ -23,8 +30,6 @@ from .training.trainer import (
     Settings,
     Trainer,
     Trial,
-    available_devices,
-    device_name,
     make_env,
     try_device,
 )
@@ -41,7 +46,7 @@ def main(arguments: list[str] | None = None) -> int:
     options = _parser().parse_args(arguments)
     try:
         return options.run(options) or 0
-    except AgentError as problem:
+    except (AgentError, DeviceError) as problem:
         print(f"\n{problem}", file=sys.stderr)
         return 1
     except (FileNotFoundError, ValueError) as problem:
@@ -146,21 +151,21 @@ def _choose_device_and_size(options, settings: Settings, file: AgentFile, vehicl
     unknown = [d for d in devices if d.split(":")[0] not in available_devices()]
     if unknown:
         raise ValueError(
-            f"This computer has no usable {unknown[0]} device for PyTorch. "
-            f"Available: {', '.join(available_devices())}. The README explains how to install "
-            "PyTorch with GPU support."
+            f"PyTorch has no usable {unknown[0]} device here, only: "
+            f"{', '.join(available_devices())}. {why_no_gpu()}"
         )
     if options.vram_budget is not None:
         if options.envs:
             raise ValueError("Use either --envs or --vram-budget, not both.")
         gpus = [d for d in devices if d != "cpu"]
         if not gpus:
-            raise ValueError("--vram-budget needs a GPU, and PyTorch does not see one here.")
+            raise ValueError(f"--vram-budget needs a GPU. {why_no_gpu()}")
         settings.device = gpus[0]
         settings.envs = _rockets_within(options.vram_budget, settings, file, vehicle)
         return
     if len(devices) == 1:
         settings.device = devices[0]
+        check_device(settings.device)
         return
     print(f"Trying your agent with {settings.envs:,} rockets on each device ...")
     trials = []
@@ -168,7 +173,7 @@ def _choose_device_and_size(options, settings: Settings, file: AgentFile, vehicl
         settings.device = device
         try:
             trials.append(try_device(file, settings, vehicle))
-        except (RuntimeError, TypeError) as problem:
+        except (DeviceError, RuntimeError, TypeError) as problem:
             if device == "cpu":  # so it is not about the device
                 raise
             # For example out of memory, or an operation that Apple GPUs do not have.
@@ -333,7 +338,11 @@ def benchmark(options) -> None:
     print(f"{'device':<34}{'rockets':>8}{'decisions/s':>14}{'x real time':>13}{'GPU memory':>12}")
     for device in available_devices():
         for envs in options.envs:
-            trial = try_device(file, Settings(envs=envs, device=device), vehicle)
+            try:
+                trial = try_device(file, Settings(envs=envs, device=device), vehicle)
+            except (DeviceError, torch.OutOfMemoryError) as problem:
+                print(f"{device_name(device):<34}{envs:>8,}  {str(problem).splitlines()[0]}")
+                break
             memory = f"{trial.memory / 1e9:.2f} GB" if trial.memory else "-"
             print(
                 f"{device_name(device):<34}{envs:>8,}{_short(trial.decisions_per_second):>14}"
@@ -341,7 +350,7 @@ def benchmark(options) -> None:
                 flush=True,
             )
     if available_devices() == ["cpu"]:
-        print("\nPyTorch sees no GPU here. If this computer has one, see the README.")
+        print(f"\n{why_no_gpu()}")
 
 
 # ---------------------------------------------------------------- Helpers

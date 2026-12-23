@@ -6,6 +6,11 @@ permissions:
   contents: read
 jobs:
   look:
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [traced, plain, rest]
+    name: ${{ matrix.case }}
     runs-on: windows-latest
     timeout-minutes: 8
     steps:
@@ -14,4 +19,10 @@ jobs:
         with: { python-version: "3.13" }
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -e ".[dev]"
-      - run: python -u probe.py
+      - run: python -u probe.py ${{ matrix.case }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: trace-${{ matrix.case }}
+          path: "*.trace.json"
+          if-no-files-found: ignore
