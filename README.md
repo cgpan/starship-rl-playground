@@ -10,22 +10,21 @@ the 30 numbers it uses. [How real is it?](#how-real-is-it) says where the others
 
 ## Install
 
-You need Python 3.11 or newer, Git, and a current Chrome, Edge, Firefox or Safari.
+You need [Python](https://www.python.org/downloads/) 3.11 or newer, [Git](https://git-scm.com/downloads),
+and a current Chrome, Edge, Firefox or Safari.
 
-**Windows with an NVIDIA card.** In Command Prompt:
+**Windows.** In Command Prompt:
 
 ```bat
 git clone https://github.com/cgpan/starship-rl-playground
 cd starship-rl-playground
-py -m venv .venv
-.venv\Scripts\activate
-pip install torch --index-url https://download.pytorch.org/whl/cu132
-pip install -e .
+install
 ```
 
-The `--index-url` part matters: on Windows, plain `pip install torch` gives you a version that cannot
-use the graphics card. If that address stops working, [pytorch.org](https://pytorch.org/get-started/locally/)
-shows the current one.
+`install` gives the playground a Python of its own, in the folder `.venv`, and leaves the rest of your
+computer alone. If you have an NVIDIA card, it picks the PyTorch that can use it, which is a download
+of a few GB. After that, all `starship` commands below work in this folder. In PowerShell, write
+`.\install` and `.\starship`.
 
 **Mac with Apple silicon, or Linux.** In a terminal:
 
@@ -33,15 +32,17 @@ shows the current one.
 git clone https://github.com/cgpan/starship-rl-playground
 cd starship-rl-playground
 python3 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate    # again in every new terminal, before you use starship
 pip install torch
 pip install -e .
 ```
 
 Then run `starship benchmark`. It lists the devices PyTorch can use here, how fast each one trains,
-and how much graphics memory that takes. On some Macs, PyTorch
-[gets neural networks wrong](https://github.com/pytorch/pytorch/issues/188438) on the Apple GPU. The
-playground checks for this and trains on the CPU instead.
+and how much graphics memory that takes. If your graphics card is missing, the line below the table
+says why.
+
+On some Macs, PyTorch [gets neural networks wrong](https://github.com/pytorch/pytorch/issues/188438) on
+the Apple GPU. The playground checks for this and trains on the CPU instead.
 
 ## Your first landing
 

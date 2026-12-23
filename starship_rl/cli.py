@@ -15,18 +15,21 @@ from .envs import OUTCOMES, all_levels, get_level
 from .server import ViewerServer
 from .sim import Vehicle
 from .training.agent_file import AgentError, AgentFile, Task, load_agent_file, policy
+from .training.devices import (
+    DeviceError,
+    available_devices,
+    check_device,
+    device_name,
+    why_no_gpu,
+)
 from .training.flights import fly
 from .training.runs import RunFolder, list_runs, new_name
 from .training.trainer import (
     SCORE_SEED,
-    DeviceError,
     Reflyer,
     Settings,
     Trainer,
     Trial,
-    available_devices,
-    check_device,
-    device_name,
     make_env,
     try_device,
 )
@@ -148,16 +151,15 @@ def _choose_device_and_size(options, settings: Settings, file: AgentFile, vehicl
     unknown = [d for d in devices if d.split(":")[0] not in available_devices()]
     if unknown:
         raise ValueError(
-            f"This computer has no usable {unknown[0]} device for PyTorch. "
-            f"Available: {', '.join(available_devices())}. The README explains how to install "
-            "PyTorch with GPU support."
+            f"PyTorch has no usable {unknown[0]} device here, only: "
+            f"{', '.join(available_devices())}. {why_no_gpu()}"
         )
     if options.vram_budget is not None:
         if options.envs:
             raise ValueError("Use either --envs or --vram-budget, not both.")
         gpus = [d for d in devices if d != "cpu"]
         if not gpus:
-            raise ValueError("--vram-budget needs a GPU, and PyTorch does not see one here.")
+            raise ValueError(f"--vram-budget needs a GPU. {why_no_gpu()}")
         settings.device = gpus[0]
         settings.envs = _rockets_within(options.vram_budget, settings, file, vehicle)
         return
@@ -348,7 +350,7 @@ def benchmark(options) -> None:
                 flush=True,
             )
     if available_devices() == ["cpu"]:
-        print("\nPyTorch sees no GPU here. If this computer has one, see the README.")
+        print(f"\n{why_no_gpu()}")
 
 
 # ---------------------------------------------------------------- Helpers

@@ -37,6 +37,15 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check . && ruff format --check .
       - run: python -m pytest -v -m "not slow" --durations=10
+      - name: install.bat and starship.bat
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call install.bat || exit /b 1
+          call starship levels || exit /b 1
+          call starship fly missing.py && exit /b 1
+          echo Both work, and mistakes are passed on.
+          exit /b 0
 
   learning:
     name: PPO learns to land

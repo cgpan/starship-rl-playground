@@ -8,7 +8,7 @@ import torch
 
 from starship_rl import cli
 from starship_rl.cli import main
-from starship_rl.training import trainer
+from starship_rl.training import devices
 from starship_rl.training.runs import RunFolder
 from starship_rl.training.trainer import Trial
 
@@ -137,7 +137,7 @@ def test_a_graphics_card_that_cannot_run_the_agent_is_left_out(monkeypatch, caps
 
 
 def test_a_graphics_card_that_gets_sums_wrong_is_not_used(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(trainer, "_layer_on", lambda device: torch.ones(1) * (device == "mps"))
+    monkeypatch.setattr(devices, "_layer_on", lambda device: torch.ones(1) * (device == "mps"))
     monkeypatch.setattr(cli, "available_devices", lambda: ["cpu", "mps"])
     ppo = str(STARTERS / "ppo.py")
     assert main(["train", ppo, "--device", "mps", "--runs", str(tmp_path / "runs")]) == 1
@@ -149,8 +149,21 @@ def test_a_graphics_card_that_gets_sums_wrong_is_not_used(monkeypatch, tmp_path,
     assert capsys.readouterr().out.count("gets neural networks wrong") == 1
 
 
+def test_a_missing_graphics_card_is_explained(monkeypatch):
+    def explain(platform, cuda, mac=False):
+        monkeypatch.setattr(devices.sys, "platform", platform)
+        monkeypatch.setattr(torch.version, "cuda", cuda)
+        monkeypatch.setattr(torch.backends.mps, "is_built", lambda: mac)
+        return devices.why_no_gpu()
+
+    assert "CPUs only" in explain("win32", None) and "install.bat" in explain("win32", None)
+    assert "pip install torch" in explain("linux", None)
+    assert "update its driver" in explain("win32", "13.2")
+    assert "no Apple GPU" in explain("darwin", None, mac=True)
+
+
 def test_benchmark_prints_a_row_per_size(monkeypatch, capsys):
     monkeypatch.setattr(cli, "available_devices", lambda: ["cpu"])
     assert main(["benchmark", "--envs", "4", "8"]) == 0
     text = capsys.readouterr().out
-    assert len(re.findall(r"^CPU +\d+ ", text, re.MULTILINE)) == 2 and "sees no GPU" in text
+    assert len(re.findall(r"^CPU +\d+ ", text, re.MULTILINE)) == 2 and devices.why_no_gpu() in text

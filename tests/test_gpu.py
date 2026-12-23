@@ -5,9 +5,10 @@ import torch
 
 from starship_rl import LandingEnv
 from starship_rl.training.agent_file import Task, load_agent_file, policy
+from starship_rl.training.devices import DeviceError, available_devices, check_device
 from starship_rl.training.flights import fly
 from starship_rl.training.runs import RunFolder
-from starship_rl.training.trainer import DeviceError, Reflyer, available_devices, check_device
+from starship_rl.training.trainer import Reflyer
 
 from .conftest import STARTERS, train
 

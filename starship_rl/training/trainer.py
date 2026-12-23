@@ -21,6 +21,7 @@ from .agent_file import (
     policy,
     restore_agent,
 )
+from .devices import check_device, forget_memory_used, memory_used, wait_for
 from .flights import Flights, fly
 from .replay import pack
 from .rollout import Rollout
@@ -258,7 +259,7 @@ def plain_numbers(numbers: dict) -> dict:
     return plain
 
 
-# ---------------------------------------------------------------- Choosing a device
+# ---------------------------------------------------------------- Timing a device
 
 
 @dataclass
@@ -271,53 +272,11 @@ class Trial:
     memory: int | None  # bytes at the busiest moment, or None where it can't be measured
 
 
-def available_devices() -> list[str]:
-    devices = ["cpu"]
-    if torch.cuda.is_available():
-        devices.append("cuda")
-    if torch.backends.mps.is_available():
-        devices.append("mps")
-    return devices
-
-
-class DeviceError(Exception):
-    """A graphics card that cannot be trusted with a neural network."""
-
-
-def check_device(device: str) -> None:
-    """Make sure that one neural network layer gives the same numbers as on the CPU.
-
-    PyTorch 2.16 leaves out the bias on some Macs with macOS 26, and agents would then learn
-    nonsense without any error. See https://github.com/pytorch/pytorch/issues/188438
-    """
-    if not torch.allclose(_layer_on(device), _layer_on("cpu"), atol=1e-3):
-        raise DeviceError(
-            f"PyTorch {torch.__version__} gets neural networks wrong on this "
-            f"{device_name(device)}. Another version of PyTorch may work. The CPU does."
-        )
-
-
-def _layer_on(device: str) -> Tensor:
-    generator = torch.Generator().manual_seed(0)
-    sizes = {"input": (8, 14), "weight": (64, 14), "bias": (64,)}
-    numbers = {name: torch.randn(size, generator=generator) for name, size in sizes.items()}
-    layer = torch.nn.functional.linear(**{name: n.to(device) for name, n in numbers.items()})
-    return layer.cpu()
-
-
-def device_name(device: str) -> str:
-    if device.startswith("cuda"):
-        return torch.cuda.get_device_name(device)
-    return "Apple GPU" if device == "mps" else "CPU"
-
-
 def try_device(file: AgentFile, settings: Settings, vehicle: Vehicle) -> Trial:
     """Time one update with a throwaway agent, after one more to warm up."""
     device = settings.device
     check_device(device)
-    if device.startswith("cuda"):
-        torch.cuda.empty_cache()
-        torch.cuda.reset_peak_memory_stats()
+    forget_memory_used(device)
     env = make_env(file, settings, settings.envs, vehicle, seed=1)
     agent = file.create(Task.of(env))
     collector = Collector(env, agent)
@@ -326,26 +285,11 @@ def try_device(file: AgentFile, settings: Settings, vehicle: Vehicle) -> Trial:
         rollout, _ = collector.collect()
         if file.can_learn:
             agent.learn(rollout)
-        _wait_for(device)
+        wait_for(device)
 
     one_update()
     started = time.perf_counter()
     one_update()
     seconds = time.perf_counter() - started
     decisions = collector.steps * settings.envs
-    return Trial(device, settings.envs, decisions / seconds, _memory_used(device))
-
-
-def _wait_for(device: str) -> None:
-    if device.startswith("cuda"):
-        torch.cuda.synchronize()
-    elif device == "mps":
-        torch.mps.synchronize()
-
-
-def _memory_used(device: str) -> int | None:
-    if device.startswith("cuda"):
-        return torch.cuda.max_memory_reserved()
-    if device == "mps":
-        return torch.mps.driver_allocated_memory()
-    return None
+    return Trial(device, settings.envs, decisions / seconds, memory_used(device))
