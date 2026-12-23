@@ -175,6 +175,67 @@ def test_belly_first_fall_settles_near_90_metres_per_second():
     assert -state.velocity[0, 2].item() == pytest.approx(90, abs=3)
 
 
+def lying_flat(falling=90.0, height=1000):
+    """A ship falling on its belly, with the nose pointing east and just enough flap to balance."""
+    state = make_state(height=height)
+    state.attitude = torch.tensor([[math.cos(math.pi / 4), 0, math.sin(math.pi / 4), 0]])
+    state.velocity = torch.tensor([[0.0, 0.0, -falling]])
+    return state
+
+
+def nose_up(state):
+    """How far the nose is above the horizon, in degrees."""
+    return math.degrees(math.asin(nose_direction(state.attitude)[0, 2].item()))
+
+
+def test_the_flaps_alone_can_stand_the_ship_up_or_put_it_on_its_nose():
+    dynamics = StarshipDynamics(VEHICLE)
+    for flaps, rises in ((torch.tensor([1.0, 1.0, 0, 0]), 1), (torch.tensor([0, 0, 1.0, 1.0]), -1)):
+        state, commands = lying_flat(), make_commands()
+        commands.flaps[0] = flaps
+        state.flaps = commands.flaps.clone()
+        after = fly(dynamics, state, commands, seconds=3)
+        assert rises * nose_up(after) > 25
+        # Left and right move together, so the ship neither rolls nor swings round.
+        assert after.spin[0, 0].item() == pytest.approx(0, abs=1e-6)
+        assert after.spin[0, 2].item() == pytest.approx(0, abs=1e-6)
+
+
+def test_open_flaps_slow_a_turn_down_as_much_as_a_hand_calculation_says():
+    dynamics = StarshipDynamics(VEHICLE)
+    # Falling nose first, the flaps do not push. But a turning ship still sweeps them sideways.
+    turn, speed, height = 0.3, 100.0, 1000.0
+    spins = []
+    for opening in (0.0, 1.0):
+        state = make_state(height=height, spin=(0.0, turn, 0.0))
+        state.attitude = torch.tensor([[0.0, 1.0, 0.0, 0.0]])
+        state.velocity = torch.tensor([[0.0, 0.0, -speed]])
+        state.flaps = torch.full((1, 4), opening)
+        commands = make_commands(flaps=opening)
+        spins.append(dynamics.step(state, commands, torch.zeros(1, 3)).spin[0, 1].item())
+    _, com, inertia = (x.item() for x in VEHICLE.mass_properties(torch.tensor([30_000.0])))
+    air = 1.225 * math.exp(-height / 8500)
+    resistance = sum(
+        2 * VEHICLE.flap_drag_coefficient * area / 2 * (place - com) ** 2
+        for area, place in (
+            (VEHICLE.forward_flap_area, VEHICLE.forward_flap_height),
+            (VEHICLE.aft_flap_area, VEHICLE.aft_flap_height),
+        )
+    )
+    expected = air * speed * resistance * turn / inertia * dynamics.step_time
+    assert spins[0] - spins[1] == pytest.approx(expected, rel=0.05)
+
+
+def test_the_air_slows_a_fast_ship_far_more_when_it_lies_flat():
+    dynamics = StarshipDynamics(VEHICLE)
+    speeds = []
+    for state in (lying_flat(falling=230, height=4500), make_state(height=4500)):
+        state.velocity = torch.tensor([[0.0, 0.0, -230.0]])
+        speeds.append(-dynamics.step(state, make_commands(), torch.zeros(1, 3)).velocity[0, 2])
+    lying, upright = speeds
+    assert lying < 230 - 1.5 and upright > 230
+
+
 def test_wind_pushes_the_ship_downwind():
     dynamics = StarshipDynamics(VEHICLE)
     after = fly(dynamics, make_state(), make_commands(), 2, wind=torch.tensor([[10.0, 0.0, 0.0]]))

@@ -163,7 +163,9 @@ class StarshipDynamics:
             speed = airflow.norm(dim=1)
             pressure = -air * speed  # drag points against the airflow
             drag = pressure[:, None] * self.body_drag * airflow
-            flap_push = (pressure * airflow[:, 0])[:, None] * self.flap_drag * opening
+            # A turning ship sweeps its flaps through the air, which slows the turn down.
+            sweep = spin[:, 1:2] * flap_arms[:, :, 2] - spin[:, 2:] * flap_arms[:, :, 1]
+            flap_push = pressure[:, None] * (airflow[:, :1] + sweep) * self.flap_drag * opening
             flap_force = torch.nn.functional.pad(flap_push[:, :, None], (0, 2))  # along belly axis
             force = force + drag + flap_force.sum(1)
             torque = torque + torch.linalg.cross(flap_arms, flap_force).sum(1)
@@ -228,6 +230,12 @@ def nose_direction(q: Tensor) -> Tensor:
     """[N, 3] unit vectors along the ship towards the nose, in world axes."""
     w, x, y, z = q.unbind(-1)
     return torch.stack((2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)), dim=-1)
+
+
+def belly_direction(q: Tensor) -> Tensor:
+    """[N, 3] unit vectors that the heat shield faces, in world axes."""
+    w, x, y, z = q.unbind(-1)
+    return torch.stack((1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)), dim=-1)
 
 
 def rotate(q: Tensor, vector: Tensor) -> Tensor:
