@@ -7,6 +7,8 @@ from dataclasses import dataclass, fields
 import torch
 from torch import Tensor
 
+from .challenge import Challenge
+
 FLYING, LANDED, HIT_HARD, TIPPED, MISSED, FLEW_AWAY, NO_FUEL = range(7)
 
 OUTCOMES = {
@@ -28,13 +30,16 @@ class View:
     velocity: Tensor  # [N, 3] m/s: east, north, up
     nose: Tensor  # [N, 3] direction the nose points, length 1
     nose_rate: Tensor  # [N, 3] 1/s, how fast that direction is changing
+    belly: Tensor  # [N, 3] direction the heat shield faces, length 1
     fuel: Tensor  # [N] t
     throttle: Tensor  # [N, 3] each engine's thrust, 0 to 1
+    lit: Tensor  # [N, 3] True for engines that burn or are starting
     steering: Tensor  # [N, 2] where the engines point, -1 to 1
     flaps: Tensor  # [N, 4] 0 folded to 1 open
     time: Tensor  # [N] s since the flight started
     outcome: Tensor  # [N] a key of OUTCOMES. 0 while flying.
     touched: Tensor  # [N] True on the step where the ship meets the ground
+    challenge: Challenge  # what they are flying, with its limits and its plan
     previous: View | None = None  # the same rockets one decision earlier
 
     @property
@@ -80,9 +85,9 @@ class View:
 
     def where(self, mask: Tensor, other: View) -> View:
         """This view where ``mask`` is True, ``other`` elsewhere. Drops ``previous``."""
-        picked = {}
+        picked = {"challenge": self.challenge}
         for f in fields(self):
-            if f.name != "previous":
-                a, b = getattr(self, f.name), getattr(other, f.name)
+            a, b = getattr(self, f.name), getattr(other, f.name)
+            if isinstance(a, Tensor):
                 picked[f.name] = torch.where(mask.reshape(-1, *[1] * (a.dim() - 1)), a, b)
         return View(**picked)

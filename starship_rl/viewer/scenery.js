@@ -5,10 +5,13 @@ import * as THREE from './vendor/three.min.js';
 export const PAD_SPACING = 64;
 const SUN = new THREE.Vector3(-0.62, -0.62, 0.42).normalize();
 const SHORE = 700; // m east of the middle
+const LAND = 14000; // m across, in fine detail
+const EDGE = 42000; // m from the middle to where the ground stops, far beyond what anyone can see
 const HAZE = [0.835, 0.83, 0.82]; // sRGB colour of the air where the ground meets the sky
 
 export function buildScenery(scene, renderer) {
-  scene.add(sky());
+  const dome = sky();
+  scene.add(dome);
   scene.fog = new THREE.Fog(new THREE.Color().setRGB(...HAZE, THREE.SRGBColorSpace), 1400, 5000);
   scene.environment = reflections(renderer);
   scene.environmentIntensity = 0.75;
@@ -25,6 +28,14 @@ export function buildScenery(scene, renderer) {
   scene.add(launchSite());
 
   return {
+    /** From high up you see further. `height` is how high the camera is, in metres. */
+    clearAir(height) {
+      const above = THREE.MathUtils.clamp(height - 400, 0, 4500); // it changes nothing near the ground
+      scene.fog.near = 1400 + 2 * above;
+      scene.fog.far = 5000 + 7 * above;
+      dome.material.uniforms.lift.value = above / 40000;
+    },
+
     /** Aim the shadow-casting light at a square of this half-width around a point. */
     lightUp(center, halfWidth) {
       const reach = halfWidth + 60;
@@ -43,20 +54,22 @@ function sky() {
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { sun: { value: SUN }, haze: { value: HAZE } },
+    // From high up the horizon is lower, by `lift`.
+    uniforms: { sun: { value: SUN }, haze: { value: HAZE }, lift: { value: 0 } },
     vertexShader: /* glsl */ `
       varying vec3 direction;
       void main() {
         direction = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); // always around the eye
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 sun;
       uniform vec3 haze;
+      uniform float lift;
       varying vec3 direction;
       void main() {
         vec3 d = normalize(direction);
-        float up = max(d.z, 0.0);
+        float up = max(d.z + lift, 0.0);
         vec3 high = vec3(0.07, 0.19, 0.42);
         vec3 middle = vec3(0.30, 0.50, 0.74);
         vec3 low = vec3(0.80, 0.78, 0.76);
@@ -68,11 +81,12 @@ function sky() {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         // Three.js mixes fog into the ground at this same point, so the two meet without a line.
-        gl_FragColor.rgb = mix(haze, gl_FragColor.rgb, smoothstep(0.0, 0.09, d.z));
+        gl_FragColor.rgb = mix(haze, gl_FragColor.rgb, smoothstep(0.0, 0.09, d.z + lift));
       }`,
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24).rotateX(Math.PI / 2), material);
   dome.renderOrder = -1;
+  dome.frustumCulled = false;
   return dome;
 }
 
@@ -93,20 +107,25 @@ function reflections(renderer) {
 }
 
 function ground() {
-  const size = 14000;
-  const geometry = new THREE.PlaneGeometry(size, size, 280, 280);
+  const geometry = new THREE.PlaneGeometry(LAND, LAND, 280, 280);
   const place = geometry.attributes.position;
+  const { uv } = geometry.attributes;
+  // Pull the outer parts of the grid outwards, so that it stays fine in the middle.
+  const stretch = (at) => at * (1 + (2 * EDGE / LAND - 1) * (2 * at / LAND) ** 4);
   const colors = new Float32Array(place.count * 3);
   const dry = new THREE.Color(0xd6c3a0);
   const damp = new THREE.Color(0x9c8d72);
   const green = new THREE.Color(0x86905f);
   const color = new THREE.Color();
   for (let i = 0; i < place.count; i++) {
-    const x = place.getX(i);
-    const y = place.getY(i);
+    const y = stretch(place.getY(i));
     const shore = SHORE + 90 * Math.sin(y / 420) + 50 * Math.sin(y / 170 + 1);
+    // Bend the grid along the shore, or the waterline would look like a saw.
+    const near = 1 - THREE.MathUtils.smoothstep(Math.abs(place.getX(i) - SHORE), 100, 600);
+    const x = stretch(place.getX(i)) + near * (shore - SHORE);
+    uv.setXY(i, x / 90, y / 90); // the sand repeats every 90 m
     const wet = THREE.MathUtils.smoothstep(x, shore - 60, shore + 60);
-    place.setZ(i, -14 * wet);
+    place.setXYZ(i, x, y, -14 * wet);
     const patch = 0.5 + 0.5 * Math.sin(x / 310 + 2 * Math.sin(y / 270)) * Math.cos(y / 350);
     const far = THREE.MathUtils.smoothstep(Math.hypot(x, y), 700, 1700);
     color.copy(dry).lerp(green, 0.75 * patch * far).lerp(damp, Math.max(wet, 0.25 * patch));
@@ -114,12 +133,18 @@ function ground() {
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
-  const texture = sandTexture();
-  texture.repeat.set(size / 90, size / 90);
-  const mesh = new THREE.Mesh(
-    geometry,
-    new THREE.MeshStandardMaterial({ vertexColors: true, map: texture, roughness: 1, envMapIntensity: 0.4 }),
-  );
+  const sand = new THREE.MeshStandardMaterial({
+    vertexColors: true, map: sandTexture(), roughness: 1, envMapIntensity: 0.4,
+  });
+  // From high up the tiles would show as a pattern, so fade them to their average.
+  sand.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
+      vec2 perPixel = fwidth(vMapUv);
+      float closeUp = 1.0 - smoothstep(0.015, 0.05, max(perPixel.x, perPixel.y));
+      diffuseColor.rgb *= mix(textureLod(map, vMapUv, 12.0).rgb, texture2D(map, vMapUv).rgb, closeUp);
+    `);
+  };
+  const mesh = new THREE.Mesh(geometry, sand);
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -160,10 +185,10 @@ function sandTexture() {
 
 function sea() {
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(9000, 18000),
+    new THREE.PlaneGeometry(EDGE, 2 * EDGE),
     new THREE.MeshStandardMaterial({ color: 0x2f5a6b, roughness: 0.28, metalness: 0.1 }),
   );
-  mesh.position.set(SHORE + 4440, 0, -4);
+  mesh.position.set(SHORE - 60 + EDGE / 2, 0, -4);
   return mesh;
 }
 

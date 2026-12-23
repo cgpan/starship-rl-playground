@@ -42,6 +42,19 @@ export function showEndings(container, sides) {
   container.replaceChildren(...rows);
 }
 
+/** Where the rockets that still fly are now, on average. */
+export function altitudeWords(replay, shown, time) {
+  let [flying, height, falling] = [0, 0, 0];
+  for (let i = 0; i < shown; i++) {
+    if (time >= replay.endTime(i)) continue;
+    flying += 1;
+    height += replay.value('height', i, time);
+    falling -= replay.value('speed_up', i, time);
+  }
+  if (!flying) return 'All flights are over';
+  return `${Math.round(height / flying).toLocaleString('en')} m up, falling at ${Math.round(falling / flying)} m/s`;
+}
+
 // ------------------------------------------------------------------ The chosen rocket
 
 const READINGS = [
@@ -150,19 +163,16 @@ const LABELS = {
   assumption: 'A guess, because we found nobody who states it',
 };
 
-export function fillAbout(container, { level, vehicle }) {
-  const limits = level.landing_limits;
+export function fillAbout(container, { challenge, vehicle }) {
+  const limits = challenge.landing_limits;
   const count = (label) => vehicle.filter((entry) => entry.label === label).length;
   container.replaceChildren(
-    el('h3', {}, `Level ${level.number}: ${level.name}`),
-    el('p', {}, level.goal),
+    el('h3', {}, `Challenge ${challenge.number}: ${challenge.name}`),
+    el('p', {}, challenge.goal),
     el('p', {}, `A touchdown counts as a landing at up to ${limits.falling_speed} m/s down, `
       + `${limits.sideways_speed} m/s sideways, ${limits.tilt}\u00b0 of tilt, ${limits.spin}\u00b0/s of spin and `
       + `${limits.distance} m from the pad centre. These limits are rules of the game, not SpaceX's.`),
-    ...(level.engines_on_centreline
-      ? [el('p', {}, 'This level uses one engine that is always lit and pushes along the centre line. '
-        + 'The real engines sit off centre, so a real ship on one engine has to lean to hover.')]
-      : []),
+    el('p', {}, `Simpler than the real ship: ${challenge.simplified}`),
     el('h3', {}, 'The rocket'),
     el('p', {}, 'This is a learning environment, not a validated model of Starship. '
       + `Of its ${vehicle.length} numbers, SpaceX published ${count('published')}, `

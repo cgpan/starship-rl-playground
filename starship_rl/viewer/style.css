@@ -59,7 +59,7 @@ input[type="range"] { accent-color: var(--left); width: 100%; margin: 0; }
 #run-box { top: 16px; left: 16px; padding: 12px 14px; max-width: min(300px, calc(100% - 32px)); }
 #run-box label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #run-box select { width: 100%; font-weight: 600; font-size: 15px; }
-#level-line { margin-top: 8px; }
+#challenge-line { margin-top: 8px; }
 #status-line { display: flex; align-items: center; gap: 8px; color: var(--soft); }
 #status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--axis); flex: none; }
 #status-dot.training { background: var(--good); }

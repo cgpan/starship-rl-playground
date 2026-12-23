@@ -1,4 +1,4 @@
-"""The promise of Level 1: the PPO starter learns to land."""
+"""The promise of Challenge 1: the PPO starter learns to land."""
 
 import re
 

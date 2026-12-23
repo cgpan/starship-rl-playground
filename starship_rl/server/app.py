@@ -19,7 +19,7 @@ from pathlib import Path
 from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from ..envs import OUTCOMES, get_level
+from ..envs import OUTCOMES, get_challenge
 from ..sim import Vehicle
 from ..training.agent_file import load_agent_file
 from ..training.replay import pack
@@ -95,7 +95,7 @@ class ViewerServer:
                 runs.append(
                     {
                         "name": run.name,
-                        "level": info["level"],
+                        "challenge": info["challenge"],
                         "status": self._status(run, info),
                         "started": info["started"],
                         "versions": len(versions),
@@ -120,9 +120,9 @@ class ViewerServer:
         }
 
     def _about(self, run: RunFolder) -> dict:
-        level = get_level(run.info()["level"])
+        challenge = get_challenge(run.info()["challenge"])
         return {
-            "level": asdict(level),
+            "challenge": asdict(challenge),
             "vehicle": [asdict(entry) for entry in Vehicle(run.vehicle_file).entries.values()],
             "outcomes": OUTCOMES,
         }

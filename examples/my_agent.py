@@ -8,6 +8,8 @@ The playground asks two things of an agent:
 Run it with:  starship train my_agent.py
 """
 
+import math
+
 import torch
 from torch import nn
 
@@ -22,6 +24,8 @@ class MyAgent:
     discount = 0.995  # how much a reward one decision later is worth now
     trace = 0.98  # GAE lambda: 0 trusts the critic, 1 trusts what really happened
     clip = 0.2  # how far one update may move the policy
+    first_noise = 0.6  # exploration: try many things at first ...
+    last_noise = 0.15  # ... and fly precisely towards the end of training
     passes = 5  # times each batch of experience is reused
     minibatches = 4
     target_change = 0.01  # aim for about this much policy change (KL) per pass
@@ -30,7 +34,8 @@ class MyAgent:
         # The actor suggests an action. The critic guesses how well the rest of the flight will go.
         self.actor = network(env.obs_dim, env.action_dim, last_layer_scale=0.01)
         self.critic = network(env.obs_dim, 1, last_layer_scale=1.0)
-        self.log_spread = nn.Parameter(torch.full((env.action_dim,), -0.5))  # exploration noise
+        # How far act() strays from that suggestion to explore, as a logarithm for each control.
+        self.log_spread = nn.Parameter(torch.full((env.action_dim,), math.log(self.first_noise)))
         for part in (self.actor, self.critic):
             part.to(env.device)
         self.log_spread.data = self.log_spread.data.to(env.device)
@@ -79,6 +84,9 @@ class MyAgent:
                 self.optimizer.step()
                 changes.append((ratio - 1 - change).mean().detach())
             self.adjust_learning_rate(torch.stack(changes).mean().item(), rollout.progress)
+
+        most = self.first_noise + (self.last_noise - self.first_noise) * rollout.progress
+        self.log_spread.data.clamp_(max=math.log(most))
 
         # Anything returned here is saved with the run and printed as training goes on.
         return {

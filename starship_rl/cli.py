@@ -5,13 +5,14 @@ from __future__ import annotations
 import argparse
 import shutil
 import sys
+import textwrap
 import webbrowser
 from pathlib import Path
 
 import torch
 
 from . import __version__
-from .envs import OUTCOMES, all_levels, get_level
+from .envs import OUTCOMES, Challenge, all_challenges, get_challenge
 from .server import ViewerServer
 from .sim import Vehicle
 from .training.agent_file import AgentError, AgentFile, Task, load_agent_file, policy
@@ -66,17 +67,20 @@ def main(arguments: list[str] | None = None) -> int:
 def train(options) -> None:
     file = load_agent_file(options.agent)
     vehicle = Vehicle(options.vehicle)
-    level = get_level(options.level)
+    starting_point = _find_version(options.runs, options.start_from) if options.start_from else None
+    learned = starting_point[0].info()["challenge"] if starting_point else 1
+    challenge = get_challenge(options.challenge or learned)
+    if starting_point:
+        _check_it_fits(options.start_from, get_challenge(learned), challenge)
     settings = Settings(
-        level=options.level,
-        envs=options.envs or 256,
-        updates=options.updates,
+        challenge=challenge.number,
+        envs=options.envs or challenge.training["envs"],
+        updates=challenge.training["updates"] if options.updates is None else options.updates,
         versions=options.versions,
         flights=options.show,
         seed=options.seed,
         wind=options.wind,
     )
-    starting_point = _find_version(options.runs, options.start_from) if options.start_from else None
     _choose_device_and_size(options, settings, file, vehicle)
 
     name = options.name or new_name(options.runs, file.path.stem)
@@ -89,10 +93,10 @@ def train(options) -> None:
         trainer.start_from(source.load_policy(version, settings.device))
         run.update_info(started_from=f"{source.name}:{version}")
 
-    print(f"\nLevel {level.number}, {level.name}. {level.goal}")
-    if options.updates and not file.can_learn:
+    print(f"\nChallenge {challenge.number}, {challenge.name}. {challenge.goal}")
+    if settings.updates and not file.can_learn:
         print(f"{file.path.name} has no learn() method, so it flies once without training.")
-    training = options.updates and file.can_learn
+    training = settings.updates and file.can_learn
     size = f"{settings.envs:,} rockets" if training else f"{settings.flights:,} flights"
     print(f"{size} on the {device_name(settings.device)}. Saving to {run.path}")
     server = _serve(options, current=name, training=name)
@@ -142,6 +146,23 @@ def _version_row(version: dict) -> str:
         + (f"{speed:5.1f} m/s  " if speed is not None else "        -  ")
         + (f"{fuel:7.1f} t  " if fuel is not None else "        -  ")
         + f"{score['reward']:7.1f}"
+    )
+
+
+def _check_it_fits(name: str, before: Challenge, now: Challenge) -> None:
+    """A policy can only move on to a challenge with the same readings and controls."""
+
+    def interface(challenge: Challenge):
+        return list(challenge.senses.items()), list(challenge.controls)
+
+    if interface(before) == interface(now):
+        return
+    fits = [c for c in all_challenges().values() if interface(c) == interface(now)]
+    raise ValueError(
+        f"{name} learned Challenge {before.number}, with {len(before.senses)} readings and "
+        f"{len(before.controls)} controls. Challenge {now.number} has {len(now.senses)} and "
+        f"{len(now.controls)}, so what it learned does not fit. Leave out --start-from, or start "
+        f"from a run of Challenge {' or '.join(str(c.number) for c in fits)}."
     )
 
 
@@ -215,7 +236,7 @@ def _trial_row(trial: Trial) -> str:
 def _describe(settings: Settings, file: AgentFile) -> dict:
     return {
         "agent": file.path.name,
-        "level": settings.level,
+        "challenge": settings.challenge,
         "envs": settings.envs,
         "updates": settings.updates if file.can_learn else 0,
         "flights": settings.flights,
@@ -272,7 +293,7 @@ def _keep_serving(server: ViewerServer | None) -> None:
 def score(options) -> None:
     """Fly many starts that were never used for training or for the scores in the viewer."""
     if options.agent.endswith(".py"):
-        file, settings = load_agent_file(options.agent), Settings(level=options.level)
+        file, settings = load_agent_file(options.agent), Settings(challenge=options.challenge)
         env = make_env(file, settings, options.flights, Vehicle(), seed=0)
         starts = env.sample_starts(options.flights, SCORE_SEED + 1 + options.seed)
         flights = fly(env, policy(file.create(Task.of(env)), explore=False), starts)
@@ -311,30 +332,40 @@ def new(options) -> None:
     print(f"Next: starship {command} {target}")
 
 
-def levels(options) -> None:
-    for level in all_levels().values():
-        print(f"\nLevel {level.number}: {level.name}")
-        print(f"  {level.goal}")
-        print(f"  Teaches: {level.teaches}")
-        print("\n  act() returns one column for each control, from -1 to 1:")
-        for i, (name, meaning) in enumerate(level.controls.items()):
-            print(f"    {i:2d}  {name:<12} {meaning}")
-        print("\n  obs has one column for each reading, divided by the number shown:")
-        for i, (name, scale) in enumerate(level.senses.items()):
-            print(f"    {i:2d}  {name:<12} / {scale:g}")
-        limits = level.landing_limits
-        print(
-            f"\n  A landing: at most {limits['falling_speed']:g} m/s down, "
+def challenges(options) -> None:
+    """The list of challenges, or everything about one of them."""
+    chosen = [get_challenge(options.number)] if options.number else all_challenges().values()
+    for challenge in chosen:
+        print(f"\nChallenge {challenge.number}: {challenge.name}")
+        print(_wrapped(challenge.goal))
+        print(f"  Teaches: {challenge.teaches}")
+        print(f"  Agent: {len(challenge.senses)} readings, {len(challenge.controls)} controls")
+    if not options.number:
+        print("\nTo see the readings and controls of one, add its number:  starship challenges 3")
+        return
+    print(_wrapped(f"Simpler than the real ship: {challenge.simplified}"))
+    print("\n  act() returns one column for each control, from -1 to 1:")
+    for i, (name, meaning) in enumerate(challenge.controls.items()):
+        print(f"    {i:2d}  {name:<12} {meaning}")
+    print("\n  obs has one column for each reading, divided by the number shown:")
+    for i, (name, scale) in enumerate(challenge.senses.items()):
+        print(f"    {i:2d}  {name:<12} / {scale:<5g} {challenge.sense_notes[name]}")
+    limits = challenge.landing_limits
+    print()
+    print(
+        _wrapped(
+            f"A landing: at most {limits['falling_speed']:g} m/s down, "
             f"{limits['sideways_speed']:g} m/s sideways, {limits['tilt']:g} degrees of tilt, "
             f"{limits['spin']:g} degrees/s of spin and {limits['distance']:g} m from the centre."
         )
+    )
 
 
 def benchmark(options) -> None:
     """How fast this computer trains the PPO starter, and how much GPU memory that takes."""
     file = load_agent_file(Path(__file__).parent / "agents" / STARTERS["ppo"][0])
     vehicle = Vehicle()
-    print("Training speed with the PPO starter on Level 1\n")
+    print("Training speed with the PPO starter on Challenge 1\n")
     print(f"{'device':<34}{'rockets':>8}{'decisions/s':>14}{'x real time':>13}{'GPU memory':>12}")
     for device in available_devices():
         for envs in options.envs:
@@ -388,6 +419,10 @@ def _came_from_user_code(problem: BaseException) -> bool:
     return False
 
 
+def _wrapped(text: str) -> str:
+    return textwrap.fill(text, 100, initial_indent="  ", subsequent_indent="  ")
+
+
 def _short(number: float) -> str:
     """1234567 as 1.23M."""
     for size, letter in ((1e6, "M"), (1e3, "K")):
@@ -432,7 +467,7 @@ def _parser() -> argparse.ArgumentParser:
 
     def flying(sub):
         sub.add_argument("agent", help="your Python file")
-        sub.add_argument("--level", type=int, default=1)
+        sub.add_argument("--challenge", type=int, help="1 to 4 (default: 1)")
         sub.add_argument("--seed", type=int, default=0, help="change it for different luck")
         sub.add_argument("--wind", type=number(0, float), default=0.0, help="strongest wind, m/s")
         sub.add_argument("--show", type=number(1), default=256, help="rockets to score and show")
@@ -443,8 +478,9 @@ def _parser() -> argparse.ArgumentParser:
 
     sub = command("train", train, "Train the agent in your Python file and watch it learn.")
     flying(sub)
-    sub.add_argument("--envs", type=number(1), help="rockets training at once (default: 256)")
-    sub.add_argument("--updates", type=number(1), default=150, help="times your agent learns")
+    enough = "(default: what the challenge needs)"
+    sub.add_argument("--envs", type=number(1), help=f"rockets training at once {enough}")
+    sub.add_argument("--updates", type=number(1), help=f"times your agent learns {enough}")
     sub.add_argument("--versions", type=number(1), default=24, help="versions to save on the way")
     sub.add_argument("--device", default="auto", help="auto, cpu, cuda or mps (default: fastest)")
     sub.add_argument(
@@ -464,7 +500,7 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--flights", type=number(1), default=1000)
     sub.add_argument("--wind", type=number(0, float), default=0.0, help="steady wind, m/s")
     sub.add_argument("--seed", type=int, default=0, help="change it for other starts")
-    sub.add_argument("--level", type=int, default=1, help="for agent files")
+    sub.add_argument("--challenge", type=int, default=1, help="for agent files")
     shared(sub, viewing=False)
 
     sub = command("new", new, "Write a starter agent file for you to change.")
@@ -474,7 +510,8 @@ def _parser() -> argparse.ArgumentParser:
         help="; ".join(f"{name}: {text}" for name, (_, text) in STARTERS.items()),
     )  # fmt: skip
 
-    command("levels", levels, "List the levels, and what your agent sees and controls.")
+    sub = command("challenges", challenges, "List the challenges, or explain one of them.")
+    sub.add_argument("number", type=int, nargs="?", help="show what your agent sees and controls")
 
     sub = command("benchmark", benchmark, "Measure training speed and GPU memory here.")
     sub.add_argument("--envs", type=number(1), nargs="+", default=[64, 256, 1024, 4096])

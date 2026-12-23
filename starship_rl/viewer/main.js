@@ -5,7 +5,9 @@ import { CameraCrew } from './camera.js';
 import { Charts } from './charts.js';
 import { el, short } from './dom.js';
 import { Fleet } from './fleet.js';
-import { Card, fillAbout, fillVersionsTable, showEndings, showHeadline, windWords } from './panel.js';
+import {
+  altitudeWords, Card, fillAbout, fillVersionsTable, showEndings, showHeadline, windWords,
+} from './panel.js';
 import { loadReplay } from './replay.js';
 import { buildScenery, fieldHalfWidth } from './scenery.js';
 
@@ -24,7 +26,7 @@ const state = {
   runs: [],
   run: null, // name of the run on screen
   data: null, // {info, versions, latest}, straight from the server
-  about: null, // {level, vehicle, outcomes}
+  about: null, // {challenge, vehicle, outcomes}
   left: null, // number of the version on screen, or of the left one when comparing
   right: null, // number of the version on the right, or null when not comparing
   wind: null, // m/s, or null to show the flights as they were scored
@@ -89,10 +91,10 @@ function buildFleets() {
     scene.remove(fleet.group);
     fleet.dispose();
   });
-  const { level } = state.about;
-  // Matches engine_positions in sim/dynamics.py.
-  const engines = [90, 210, 330].slice(0, level.engines).map((angle, i) => {
-    const radius = level.engines_on_centreline ? 0 : 1;
+  const { challenge } = state.about;
+  // Where the nozzles are. A challenge with a single engine has it in the middle.
+  const engines = [90, 210, 330].slice(0, challenge.engines).map((angle, i) => {
+    const radius = challenge.engines === 1 ? 0 : 1;
     const a = THREE.MathUtils.degToRad(angle);
     return { channel: `engine_${i + 1}`, x: radius * Math.cos(a), y: radius * Math.sin(a) };
   });
@@ -186,7 +188,7 @@ function leading() {
 
 // ------------------------------------------------------------------ Drawing
 
-let cardDrawn = 0;
+let wordsWritten = 0;
 
 function draw(dt) {
   const both = sides();
@@ -195,14 +197,12 @@ function draw(dt) {
     side.fleet.focus = state.camera === 'overview' ? null : watched;
     side.fleet.update(state.time);
   });
-  crew.update(dt, both[0].fleet.where[watched]);
-
   const width = view.width / both.length;
-  crew.camera.aspect = width / view.height;
-  crew.camera.updateProjectionMatrix();
+  crew.update(dt, scope());
   both.forEach((side, i) => {
-    crew.aim(side.fleet.where[watched]);
+    crew.aim(subject(side.fleet), width / view.height);
     side.fleet.eye.copy(crew.camera.position);
+    scenery.clearAir(crew.camera.position.z);
     fleets.forEach((fleet) => { fleet.group.visible = fleet === side.fleet; });
     renderer.setViewport(i * width, 0, width, view.height);
     renderer.setScissor(i * width, 0, width, view.height);
@@ -217,10 +217,24 @@ function draw(dt) {
   page['time-text'].textContent = `${Math.min(state.time, end).toFixed(1)} of ${end.toFixed(1)} s`;
   // Ten new readings per second are plenty for a person.
   const now = performance.now();
-  if (state.rocket !== null && now - cardDrawn > 100) {
-    card.show(state.rocket, both, state.time);
-    cardDrawn = now;
-  }
+  if (now - wordsWritten < 100) return;
+  wordsWritten = now;
+  if (state.rocket !== null) card.show(state.rocket, both, state.time);
+  page['altitude-line'].textContent = altitudeWords(both.at(-1).replay, state.shown, state.time);
+}
+
+/** What the camera keeps in the picture: one rocket, or all of them. */
+function subject(fleet) {
+  return state.camera === 'overview' ? fleet.middle : fleet.where[state.rocket ?? 0];
+}
+
+function scope() {
+  const shown = sides().map((side) => side.fleet);
+  return {
+    subject: subject(shown[0]),
+    half: Math.max(...shown.map((fleet) => fleet.half)),
+    aspect: view.width / shown.length / view.height,
+  };
 }
 
 /** The label that floats above the chosen rocket. */
@@ -327,17 +341,14 @@ function setShown(count) {
 function setCamera(mode, glide = true) {
   state.camera = mode;
   if (mode !== 'overview' && state.rocket === null) state.rocket = 0;
-  const rocket = state.rocket ?? 0;
-  const fleet = fleets[0];
-  const aspect = view.width / sides().length / view.height;
-  crew.use(mode, { shown: state.shown, rocket: fleet.where[rocket], pad: fleet.pads[rocket], aspect, glide });
+  crew.use(mode, { ...scope(), pad: fleets[0].pads[state.rocket ?? 0], glide });
   page.camera.value = mode;
 }
 
 function pickRocket(rocket) {
   state.rocket = rocket;
   if (rocket !== null) page.hint.hidden = true;
-  cardDrawn = 0;
+  wordsWritten = 0;
   if (rocket === null) {
     card.hide();
     if (state.camera !== 'overview') setCamera('overview');
@@ -377,7 +388,7 @@ function showResults() {
   charts.draw(
     state.data.versions,
     both.map((side) => ({ version: side.number, color: side.color })),
-    state.about.level.landing_limits,
+    state.about.challenge.landing_limits,
   );
   if (page['table-dialog'].open) showTable();
   location.replace(`#${new URLSearchParams({
@@ -419,8 +430,8 @@ function showControls() {
   page.shown.value = page['shown-text'].textContent = state.shown;
   showWind();
 
-  const { level } = state.about;
-  page['level-line'].textContent = `Level ${level.number}: ${level.name}`;
+  const { challenge } = state.about;
+  page['challenge-line'].textContent = `Challenge ${challenge.number}: ${challenge.name}`;
   page['status-dot'].className = training ? 'training' : '';
   const updates = latest?.update ?? 0;
   page['status-text'].textContent = {
@@ -533,7 +544,7 @@ on('scene', 'pointerup', (event) => {
   const box = page.scene.getBoundingClientRect();
   const [x, y] = [event.clientX - box.left, event.clientY - box.top];
   const side = Math.min(Math.floor(x / width), both.length - 1);
-  crew.aim(both[side].fleet.where[state.rocket ?? 0]);
+  crew.aim(subject(both[side].fleet), width / view.height);
   const rocket = crew.rocketAt(both[side].fleet, x - side * width, y, width, view.height);
   crew.settle();
   if (rocket !== null) pickRocket(rocket);

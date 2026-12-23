@@ -81,7 +81,7 @@ class MyAgent:
         return {"loss": 0.1}  # optional numbers to keep with the run
 ```
 
-Everything is a PyTorch tensor on `env.device`. `starship levels` explains each reading and control.
+Everything is a PyTorch tensor on `env.device`. `starship challenges` explains each reading and control.
 
 - For more or fewer steps between calls to `learn`, set `rollout_steps = 128` on the class.
 - `act(self, obs, explore=True)` gets `explore=False` when the policy is being scored, so you can
@@ -128,7 +128,7 @@ runs you made yourself or trust, because a run contains Python code that the pag
 | `starship watch [RUN]` | Open the page on runs you already have |
 | `starship score RUN` or `FILE` | Test an agent on 1,000 new starts |
 | `starship new FILE` | Write a starter agent: PPO, `--from pilot` or `--from random` |
-| `starship levels` | Show what the agent sees and controls |
+| `starship challenges` | Show what the agent sees and controls |
 | `starship benchmark` | Measure training speed and graphics memory |
 
 Useful options for `train`, and `--help` lists the rest:
@@ -159,9 +159,9 @@ thousands of rockets, or a bigger network, to keep a graphics card busy. This is
 These are rough numbers. A few minutes later, the same card managed 27,700 with 256 rockets. The
 memory is what the rockets, the network and its training take. PyTorch and the driver need some more.
 
-## Levels
+## Challenges
 
-**Level 1, Soft touchdown** is ready. The ship starts upright, 100 to 200 m above the pad and
+**Challenge 1, Soft touchdown** is ready. The ship starts upright, 100 to 200 m above the pad and
 already coming down, and has to land gently. It has one engine that is always lit and pushes along
 the centre line. On the real ship the engines sit off centre.
 
@@ -203,7 +203,7 @@ ruff check . && ruff format .
 | Folder | What is in it |
 |---|---|
 | `starship_rl/sim` | Physics and the rocket's numbers |
-| `starship_rl/envs` | Levels, rewards, and the rules for a landing |
+| `starship_rl/envs` | Challenges, rewards, and the rules for a landing |
 | `starship_rl/agents` | The starter agents |
 | `starship_rl/training` | The training loop, saved versions and recordings |
 | `starship_rl/server`, `starship_rl/viewer` | The 3D page and the small server behind it |

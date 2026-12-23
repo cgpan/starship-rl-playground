@@ -1,12 +1,12 @@
 // Three ways to look at the flights, and finding which rocket was clicked.
 import * as THREE from './vendor/three.min.js';
-import { fieldHalfWidth } from './scenery.js';
 
 const ROCKET_HALF = 26; // m
+const FIELD_OF_VIEW = 40; // degrees, top to bottom
 
 export class CameraCrew {
   constructor(canvas) {
-    this.camera = new THREE.PerspectiveCamera(40, 1, 2, 20000);
+    this.camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 2, 60000);
     this.camera.up.set(0, 0, 1);
     this.controls = new THREE.OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
@@ -14,25 +14,30 @@ export class CameraCrew {
     this.anchor = new THREE.Vector3(); // what the camera is tied to
     this.offset = new THREE.Vector3(); // where it glides to, seen from the anchor
     this.home = new THREE.Vector3(); // where the controls have put it
+    this.back = 1; // m from the anchor to where the overview starts out
+    this.slope = 0; // rad, how far the overview looks down
     this.mode = 'overview';
   }
 
-  /** Choose a view. `glide` moves there smoothly instead of cutting. */
-  use(mode, { shown, rocket, pad, aspect, glide }) {
+  /**
+   * Choose a view. `subject` is what it keeps in the picture: a rocket, or the middle of all of them,
+   * who are spread over `half` metres to each side. `glide` moves there smoothly instead of cutting.
+   */
+  use(mode, { subject, half, pad, aspect, glide }) {
     this.mode = mode;
     const { controls, camera, anchor, offset } = this;
     controls.enablePan = mode === 'overview';
     controls.minPolarAngle = 0.05;
     controls.maxPolarAngle = Math.PI / 2 + 0.12;
     controls.minDistance = 40;
-    controls.maxDistance = 3000;
+    controls.maxDistance = 6000;
     if (mode === 'overview') {
-      const half = fieldHalfWidth(shown);
-      anchor.set(0, 0, 45);
-      const back = (190 + 2.45 * half) * Math.max(1, 1.3 / aspect) ** 0.7; // further away in a narrow view
-      offset.set(-0.42, -1, 0.4).normalize().multiplyScalar(back);
+      anchor.copy(subject);
+      this.back = farEnough(half, aspect);
+      this.slope = downwards(subject.z);
+      raise(offset.set(-0.42, -1, 0).setLength(this.back), this.slope);
     } else if (mode === 'follow') {
-      anchor.copy(rocket);
+      anchor.copy(subject);
       offset.set(-0.5, -1, 0.2).normalize().multiplyScalar(150);
     } else {
       // A tripod on the sand that always points at the rocket. Dragging walks it around the pad.
@@ -48,14 +53,23 @@ export class CameraCrew {
     }
   }
 
-  /** Call once per frame. `rocket` is where the followed rocket is now. */
-  update(dt, rocket) {
+  /** Call once per frame, with where the `subject` of this view is now. */
+  update(dt, { subject, half, aspect }) {
     const { controls, camera, anchor } = this;
-    if (this.mode === 'follow') {
-      step.subVectors(rocket, anchor);
-      anchor.copy(rocket);
+    if (this.mode !== 'ground') {
+      step.subVectors(subject, anchor);
+      anchor.copy(subject);
       controls.target.add(step);
       camera.position.add(step);
+    }
+    if (this.mode === 'overview') { // step back when the rockets spread out
+      const back = farEnough(half, aspect);
+      const grown = back / this.back;
+      const slope = downwards(anchor.z);
+      const more = slope - this.slope;
+      Object.assign(this, { back, slope });
+      raise(this.offset.multiplyScalar(grown), more);
+      raise(camera.position.sub(controls.target).multiplyScalar(grown), more).add(controls.target);
     }
     if (this.gliding) {
       const share = 1 - Math.exp(-6 * dt);
@@ -69,20 +83,27 @@ export class CameraCrew {
   }
 
   /**
-   * Point the camera for one picture. When comparing, each side follows its own rocket.
+   * Point the camera for one picture. When comparing, each side follows its own rockets.
    * Call settle() afterwards, because the controls work from where they left the camera.
    */
-  aim(rocket) {
+  aim(subject, aspect) {
     const { controls, camera, anchor, home, mode } = this;
-    goal.copy(mode === 'ground' ? rocket : controls.target);
+    goal.copy(mode === 'ground' ? subject : controls.target);
     camera.position.copy(home);
-    if (mode === 'follow') {
-      step.subVectors(rocket, anchor);
+    if (mode !== 'ground') {
+      step.subVectors(subject, anchor);
       camera.position.add(step);
       goal.add(step);
     }
     camera.position.z = Math.max(camera.position.z, 2.5); // stay above the sand
     camera.lookAt(goal);
+    const far = Math.max(camera.position.distanceTo(goal), 1);
+    // From the ground, zoom in on a rocket that is still high up, as a cameraman would.
+    const zoomed = 2 * THREE.MathUtils.radToDeg(Math.atan((7 * ROCKET_HALF) / far));
+    camera.fov = mode === 'ground' ? Math.min(FIELD_OF_VIEW, zoomed) : FIELD_OF_VIEW;
+    camera.near = Math.max(0.015 * far, 1); // as far off as possible, which keeps distant shapes crisp
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
   }
 
   settle() {
@@ -109,6 +130,25 @@ export class CameraCrew {
     }
     return best;
   }
+}
+
+/** How far back the overview has to be to show this much to each side. */
+function farEnough(half, aspect) {
+  return (190 + 2.45 * half) * Math.max(1, 1.3 / aspect) ** 0.7; // further away in a narrow view
+}
+
+/** The overview looks down on the pads, and nearly level at rockets that are still high up. */
+function downwards(height) {
+  return THREE.MathUtils.mapLinear(THREE.MathUtils.smoothstep(height, 100, 1500), 0, 1, 0.353, 0.12);
+}
+
+/** Swing an arm up by this many radians, without changing its length or its compass direction. */
+function raise(arm, angle) {
+  const length = arm.length();
+  const flat = Math.max(Math.hypot(arm.x, arm.y), 1e-6);
+  const now = THREE.MathUtils.clamp(Math.atan2(arm.z, flat) + angle, -0.12, 1.52);
+  const across = (length * Math.cos(now)) / flat;
+  return arm.set(arm.x * across, arm.y * across, length * Math.sin(now));
 }
 
 const step = new THREE.Vector3();

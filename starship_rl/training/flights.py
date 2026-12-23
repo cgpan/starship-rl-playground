@@ -81,7 +81,7 @@ def fly(env: LandingEnv, act: Callable[[Tensor], Tensor], starts) -> Flights:
     sane = torch.ones((), dtype=torch.bool, device=env.device)
     frame = _frame(env.view, env.state)
     frames = [frame]
-    longest = round(env.level.flight_limits["time"] / env.dynamics.step_time) + 1
+    longest = round(env.challenge.flight_limits["time"] / env.dynamics.step_time) + 1
     for step in range(1, longest + 1):
         actions = act(obs)
         sane = sane & torch.isfinite(actions).all()

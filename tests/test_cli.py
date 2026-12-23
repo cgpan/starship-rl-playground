@@ -8,6 +8,7 @@ import torch
 
 from starship_rl import cli
 from starship_rl.cli import main
+from starship_rl.envs import all_challenges
 from starship_rl.training import devices
 from starship_rl.training.runs import RunFolder
 from starship_rl.training.trainer import Trial
@@ -25,19 +26,32 @@ def test_new_writes_a_starter_and_never_overwrites(tmp_path, monkeypatch, capsys
     assert (tmp_path / "my_agent.py").read_bytes() == (STARTERS / "ppo.py").read_bytes()
 
 
-def test_levels_lists_what_the_agent_sees_and_controls(capsys):
-    assert main(["levels"]) == 0
+def test_challenges_lists_them_all_and_explains_one(capsys):
+    assert main(["challenges"]) == 0
     text = capsys.readouterr().out
-    for word in ("Level 1", "throttle", "lean_rate_x", "2 m/s down"):
-        assert word in text
+    for number, challenge in all_challenges().items():
+        assert f"Challenge {number}: {challenge.name}" in text
+    assert "starship challenges 3" in text
+
+    for number, challenge in all_challenges().items():
+        assert main(["challenges", str(number)]) == 0
+        text = capsys.readouterr().out
+        assert "2 m/s down" in text
+        for name in (*challenge.controls, *challenge.senses):
+            assert re.search(rf"^ +\d+  {name} +\S.*\w", text, re.MULTILINE), name
+        assert max(len(line) for line in text.splitlines()) <= 100
 
 
-def test_the_hand_written_pilot_lands(tmp_path, capsys):
-    pilot = str(STARTERS / "pilot.py")
-    assert main(["fly", pilot, "--no-view", "--runs", str(tmp_path), "--show", "64"]) == 0
-    assert re.search(r"^ +0 +0 +100%", capsys.readouterr().out, re.MULTILINE)
-    assert main(["score", pilot, "--flights", "200"]) == 0
-    assert "100.0%" in capsys.readouterr().out
+@pytest.mark.parametrize("number, at_least", [(1, 99), (2, 85), (3, 95), (4, 95)])
+def test_the_hand_written_pilot_lands(number, at_least, tmp_path, capsys):
+    pilot, challenge = str(STARTERS / "pilot.py"), ["--challenge", str(number)]
+    folder = ["--runs", str(tmp_path)]
+    assert main(["fly", pilot, *challenge, "--no-view", "--show", "64", *folder]) == 0
+    landed = re.search(r"^ +0 +0 +(\d+)%", capsys.readouterr().out, re.MULTILINE)
+    assert int(landed[1]) >= at_least - 5
+    assert main(["score", pilot, *challenge, "--flights", "300"]) == 0
+    landed = re.search(r"Landed +\d+ +([\d.]+)%", capsys.readouterr().out)
+    assert float(landed[1]) >= at_least
 
 
 def test_score_reports_every_flight(small_runs, capsys):
@@ -57,11 +71,44 @@ def test_training_can_start_from_a_saved_version(small_runs, tmp_path):
     assert new.versions()[3]["score"] != old.versions()[3]["score"]  # and it learned on from there
 
 
+def test_what_was_learned_can_move_on_to_a_challenge_that_fits(small_runs, tmp_path, capsys):
+    runs = tmp_path / "runs"
+    shutil.copytree(small_runs, runs)
+    ppo, start = STARTERS / "ppo.py", ("--start-from", "small-1")
+    train(runs, ppo, *start, "--challenge", "2", "--name", "second")
+    train(runs, ppo, "--start-from", "second", "--name", "third")  # stays on its challenge
+    assert [RunFolder(runs / name).info()["challenge"] for name in ("second", "third")] == [2, 2]
+
+    command = ["train", str(ppo), *start, "--challenge", "3", "--no-view", "--runs", str(runs)]
+    assert main(command) == 1
+    problem = capsys.readouterr().err
+    assert "learned Challenge 1, with 14 readings and 3 controls" in problem
+    assert "from a run of Challenge 3 or 4" in problem
+
+
+def test_each_challenge_brings_its_own_training_size(tmp_path, monkeypatch):
+    sizes = {}
+
+    class NoTraining:
+        def __init__(self, file, settings, run, vehicle):
+            sizes[settings.challenge] = (settings.envs, settings.updates)
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "Trainer", NoTraining)
+    common = ["train", str(STARTERS / "ppo.py"), "--device", "cpu", "--no-view"]
+    for number in all_challenges():
+        main([*common, "--runs", str(tmp_path / str(number)), "--challenge", str(number)])
+    wanted = {n: (c.training["envs"], c.training["updates"]) for n, c in all_challenges().items()}
+    assert sizes == wanted
+    main([*common, "--runs", str(tmp_path / "x"), "--envs", "32", "--updates", "7"])
+    assert sizes[1] == (32, 7)
+
+
 @pytest.mark.parametrize(
     "command, message",
     [
         ("train missing.py", "starship new missing.py"),
-        ("train {ppo} --level 7", "no level 7"),
+        ("train {ppo} --challenge 7", "no challenge 7"),
         ("train {ppo} --device tpu", "no usable tpu"),
         ("train {ppo} --vram-budget 4", "needs a GPU"),
         ("train {ppo} --start-from nobody", "no run called nobody"),

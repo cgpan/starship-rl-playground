@@ -51,7 +51,7 @@ jobs:
         with:
           python-version: "3.14"
       - run: install
-      - run: starship levels
+      - run: starship challenges
       - name: starship passes on that something went wrong
         run: starship fly missing.py && exit /b 1 || exit /b 0
 

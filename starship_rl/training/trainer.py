@@ -35,7 +35,7 @@ DEFAULT_ROLLOUT_STEPS = 64
 class Settings:
     """How to train."""
 
-    level: int = 1
+    challenge: int = 1
     envs: int = 256
     updates: int = 150  # how many times learn() is called
     versions: int = 24  # how many versions to save besides the untrained one
@@ -187,7 +187,7 @@ class Reflyer:
 
     def fly(self, version: int, wind: float, flights: int, seed: int = SCORE_SEED) -> Flights:
         """The same starting positions as the version's own recording, with a wind from the east."""
-        settings = Settings(level=self.info["level"], wind=wind)
+        settings = Settings(challenge=self.info["challenge"], wind=wind)
         env = make_env(self.file, settings, flights, self.vehicle, seed=seed)
         agent = self.load(version, Task.of(env))
         state, winds = env.sample_starts(flights, seed, wind)
@@ -225,7 +225,7 @@ def _sample(act, obs: Tensor) -> dict:
 
 def make_env(file: AgentFile, settings: Settings, count: int, vehicle: Vehicle, seed: int):
     return LandingEnv(
-        level=settings.level,
+        challenge=settings.challenge,
         num_envs=count,
         device=settings.device,
         seed=seed,

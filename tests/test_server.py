@@ -53,7 +53,7 @@ def test_runs_are_described(server):
     assert run["info"]["status"] == "finished" and run["latest"]["update"] == 4
     assert set(run["versions"][0]["score"]) >= {"landed", "reward", "touchdown_speed", "outcomes"}
     _, about = get_json(server, "/api/runs/small-1/about")
-    assert about["level"]["number"] == 1
+    assert about["challenge"]["number"] == 1
     assert {entry["label"] for entry in about["vehicle"]} == {"published", "estimate", "assumption"}
 
 

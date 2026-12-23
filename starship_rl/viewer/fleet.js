@@ -1,12 +1,13 @@
 // Draws every rocket of one recording, with its flames, crashes and landing mark.
 import * as THREE from './vendor/three.min.js';
 import { OUTCOME } from './replay.js';
-import { padPositions, seededRandom } from './scenery.js';
+import { fieldHalfWidth, padPositions, seededRandom } from './scenery.js';
 
 const HEIGHT = 52;
 const RADIUS = 4.5;
 const GIMBAL_LIMIT = THREE.MathUtils.degToRad(10);
 const FALL_OVER_TIME = 2.6; // s for a tipped ship to hit the ground
+const EYE_LEVEL = 45; // m, where the overview looks once the rockets are down
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 const UP = new THREE.Vector3(0, 0, 1);
 
@@ -78,6 +79,8 @@ export class Fleet {
       this.rings.setMatrixAt(i, matrix);
     });
     this.where = this.pads.map((pad) => pad.clone().setZ(HEIGHT / 2)); // middle of each rocket now
+    this.middle = new THREE.Vector3(0, 0, EYE_LEVEL); // of all rockets shown, for the camera
+    this.half = fieldHalfWidth(this.count); // how far they are spread out from there, in metres
   }
 
   /** Show the first `count` rockets. */
@@ -101,6 +104,27 @@ export class Fleet {
     this.flamePower.needsUpdate = this.dustPower.needsUpdate = this.blastAge.needsUpdate = true;
     this.flames.material.uniforms.time.value = time;
     this.dust.material.uniforms.time.value = time;
+    this.findMiddle();
+  }
+
+  /** Where the camera should look to have everybody in the picture. Down low that is the pads. */
+  findMiddle() {
+    const { where, shown, middle } = this;
+    const mean = offset.set(0, 0, 0);
+    for (let i = 0; i < shown; i++) mean.addScaledVector(where[i], 1 / shown);
+    let sideways = 0;
+    let upwards = 0;
+    for (let i = 0; i < shown; i++) {
+      sideways += ((where[i].x - mean.x) ** 2 + (where[i].y - mean.y) ** 2) / shown;
+      upwards += (where[i].z - mean.z) ** 2 / shown;
+    }
+    const high = Math.max(mean.z - HEIGHT / 2 - 160, 0);
+    const share = Math.min(high / 300, 1);
+    middle.set(mean.x * share, mean.y * share, EYE_LEVEL + high + 140 * share);
+    // For rockets spread evenly, these factors turn the typical distance into the largest one.
+    // The picture is wider than it is high, and its height covers about 0.9 of ``half`` plus 70 m.
+    const needed = Math.max(1.22 * Math.sqrt(sideways), (1.73 * Math.sqrt(upwards) - 70) / 0.9);
+    this.half = Math.max(fieldHalfWidth(shown), needed * share);
   }
 
   /** `clear` hides the rocket if it is closer to the eye than this many metres. */

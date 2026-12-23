@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import torch
 from torch import Tensor
 
 from .view import View
@@ -18,14 +19,24 @@ def default_reward(state: View) -> Tensor:
 
 
 def trouble(state: View) -> Tensor:
-    """How far a rocket is from sitting still, upright, on the pad. Zero is perfect."""
-    # Braking gently at 1 m/s^2 from this speed brings the ship to walking pace at the pad.
-    safe_speed = 1.0 + (2.0 * state.height.clamp(min=0)).sqrt()
+    """How far a rocket is from where it should be at this height. Zero is perfect.
+
+    That is above the pad, falling at the right speed, not sliding or spinning, and upright. For a
+    ship that still falls belly first, lying flat is right. The numbers are in challenges.yaml.
+    """
+    plan = state.challenge.plan
+    height = state.height.clamp(min=0)
+    # Braking steadily from this speed brings the ship to walking pace at the pad.
+    right_speed = (1.0 + (2.0 * plan["braking"] * height).sqrt()).clamp(max=plan["top_speed"])
+    right_tilt = torch.zeros_like(height)
+    if "lie_flat_above" in plan:
+        low, high = plan["upright_below"], plan["lie_flat_above"]
+        right_tilt = 90 * ((height - low) / (high - low)).clamp(0, 1)
     return (
-        state.distance / 5
-        + state.height / 50
-        + (state.falling_speed - safe_speed).abs() / 5
+        state.distance / (5 + height / 50)  # up high there is still time to move over
+        + 4 * state.height / plan["start_height"]
+        + (state.falling_speed - right_speed).abs() / 5
         + state.sideways_speed / 3
-        + state.tilt / 10
+        + (state.tilt - right_tilt).abs() / 10
         + state.spin / 10
     )

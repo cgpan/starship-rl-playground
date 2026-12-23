@@ -28,22 +28,24 @@ REWARD_NOT_FINITE = "reward(state) returned NaN or infinity for some rockets."
 class Task:
     """What an agent is told about its job when it is created."""
 
-    level: int
+    challenge: int
     num_envs: int  # rockets flying at once
     obs_dim: int
     action_dim: int
     senses: list[str]  # what each observation column means
+    scales: dict[str, float]  # what each observation was divided by
     controls: list[str]  # what each action column does
     device: torch.device
 
     @classmethod
     def of(cls, env) -> Task:
         return cls(
-            level=env.level.number,
+            challenge=env.challenge.number,
             num_envs=env.num_envs,
             obs_dim=env.obs_dim,
             action_dim=env.action_dim,
             senses=env.senses,
+            scales={name: float(scale) for name, scale in env.challenge.senses.items()},
             controls=env.controls,
             device=env.device,
         )

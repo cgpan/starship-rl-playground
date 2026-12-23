@@ -36,7 +36,7 @@ def write(folder, text, name="agent.py"):
 def make_trainer(folder, agent, **settings):
     file, vehicle = load_agent_file(agent), Vehicle()
     settings = Settings(**{**SMALL, **settings})
-    run = RunFolder.create(folder, "test", file.path, vehicle.path, {"level": 1, "flights": 4})
+    run = RunFolder.create(folder, "test", file.path, vehicle.path, {"challenge": 1, "flights": 4})
     return Trainer(file, settings, run, vehicle)
 
 
@@ -276,7 +276,7 @@ def test_a_half_written_line_is_left_for_later(small_runs, tmp_path):
     assert [v["version"] for v in copy.versions()] == [0, 1, 2, 3]
 
 
-def test_a_task_describes_the_level():
+def test_a_task_describes_the_challenge():
     task = Task.of(LandingEnv(num_envs=2))
     assert (task.obs_dim, task.action_dim) == (len(task.senses), len(task.controls)) == (14, 3)
 

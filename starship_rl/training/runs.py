@@ -54,7 +54,10 @@ class RunFolder:
 
     def info(self) -> dict:
         file = self.path / "run.json"
-        return json.loads(_patiently(lambda: file.read_text(encoding="utf-8")))
+        info = json.loads(_patiently(lambda: file.read_text(encoding="utf-8")))
+        if "level" in info:  # what the first runs called it
+            info["challenge"] = info.pop("level")
+        return info
 
     def update_info(self, **changes) -> dict:
         file = self.path / "run.json"
